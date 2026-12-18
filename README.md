@@ -56,9 +56,7 @@ curl -H "X-API-Key: $WEBHOOK_SECRET" \
   "https://n8n.example.com/webhook/cs541?cve=CVE-2024-3400"
 ```
 
-## Paylaşmadan önce
 
-n8n’den dışa aktardığınız dosyada e-posta adresleri, sohbet kimlikleri ve ürün listeniz kalabilir. [Paylaşım öncesi kontrolleri](docs/HOWTO.md#11-kendi-kopyanızı-paylaşmadan-önce) uygulayın. GitHub’da bulunan örnek kodları doğrulanmış istismar kanıtı olarak değerlendirmeyin. Bunları yalnızca izole bir ortamda inceleyin.
 
 ## English summary
 
