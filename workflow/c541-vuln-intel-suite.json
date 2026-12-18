@@ -1,0 +1,2233 @@
+{
+  "name": "C541 - Vuln Intel Suite (CVE)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ea5106a2-95f1-4b6a-8739-34c713bf1869",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        4352
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resultsPerPage",
+              "value": "2000"
+            },
+            {
+              "name": "lastModStartDate",
+              "value": "={{ $json.startDate }}"
+            },
+            {
+              "name": "lastModEndDate",
+              "value": "={{ $json.endDate }}"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "startIndex",
+                    "value": "={{ $pageCount * 2000 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ ($response.body[\"startIndex\"] + $response.body[\"resultsPerPage\"]) >= $response.body[\"totalResults\"] }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 6500
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "0ec287f2-e99e-4239-aad9-b04ea1bc7fe8",
+      "name": "NVD API Pull",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        4128
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// 2) CVE ID normalize — en guncel kayit kazanir. Kaynak hatasi ve sayfalama eksigi meta'ya yazilir.\nconst map = {};\nconst errors = [];\nlet totalResults = null, fetched = 0;\n\n// CPE 2.3 bilesenlerini ayir: kacisli ':' bolmez, '\\' kacislari kaldirilir (ibm:z\\/os -> ibm:z/os)\nconst splitCpe = (s) => (s || '').split(/(?<!\\\\):/).map(x => x.replace(/\\\\(.)/g, '$1'));\n// Ayni surum icin NVD Primary puanini tercih et, yoksa ilk kaydi al\nconst pick = (arr) => (arr && arr.length) ? (arr.find(x => x.type === 'Primary') || arr[0]) : null;\n\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (j.error || !Array.isArray(j.vulnerabilities)) {\n    const msg = j.error ? (j.error.message || j.error.description || JSON.stringify(j.error)) : 'NVD yaniti beklenen formatta degil';\n    errors.push(String(msg).slice(0, 200));\n    continue;\n  }\n  if (typeof j.totalResults === 'number') totalResults = j.totalResults;\n  fetched += j.vulnerabilities.length;\n\n  for (const v of j.vulnerabilities) {\n    const c = v.cve || {};\n    const id = (c.id || '').toUpperCase().trim();\n    if (!/^CVE-\\d{4}-\\d{4,7}$/.test(id)) continue;\n    const lastMod = c.lastModified || '';\n    if (map[id] && map[id].lastModified >= lastMod) continue;\n\n    const m = c.metrics || {};\n    const me31 = pick(m.cvssMetricV31), me30 = pick(m.cvssMetricV30),\n          me40 = pick(m.cvssMetricV40), me2 = pick(m.cvssMetricV2);\n    let cvssScore = null, cvssSeverity = null, cvssVector = null, cvssVersion = null, cvssSource = null;\n    for (const cand of [\n      me31 && { d: me31.cvssData, sev: me31.cvssData && me31.cvssData.baseSeverity, ver: '3.1', src: me31 },\n      me30 && { d: me30.cvssData, sev: me30.cvssData && me30.cvssData.baseSeverity, ver: '3.0', src: me30 },\n      me40 && { d: me40.cvssData, sev: me40.cvssData && me40.cvssData.baseSeverity, ver: '4.0', src: me40 },\n      me2  && { d: me2.cvssData,  sev: me2.baseSeverity, ver: '2.0', src: me2 }\n    ]) {\n      if (cand && cand.d && cand.d.baseScore != null) {\n        cvssScore = cand.d.baseScore;\n        cvssSeverity = (cand.sev || cand.d.baseSeverity || '').toUpperCase() || null;\n        cvssVector = cand.d.vectorString || null;\n        cvssVersion = cand.ver;\n        cvssSource = cand.src.type || null; // Primary (NVD) / Secondary (CNA)\n        break;\n      }\n    }\n\n    // CPE'den vendor:product ciftleri (KANIT). Yalnizca vulnerable:true kayitlar;\n    // AND yapilandirmalarindaki \"uzerinde calistigi platform\" (vulnerable:false) kayitlari ALINMAZ.\n    const cpePairs = new Set();\n    const cpeRanges = {};\n    const walk = (nodes) => {\n      for (const node of (nodes || [])) {\n        for (const cm of (node.cpeMatch || [])) {\n          if (cm.vulnerable === false) continue;\n          const p = splitCpe(cm.criteria);\n          if (p.length > 5 && p[3] && p[4] && p[3] !== '*' && p[4] !== '*') {\n            const pair = (p[3] + ':' + p[4]).toLowerCase();\n            cpePairs.add(pair);\n            const parts = [];\n            if (cm.versionStartIncluding) parts.push('>=' + cm.versionStartIncluding);\n            if (cm.versionStartExcluding) parts.push('>' + cm.versionStartExcluding);\n            if (cm.versionEndIncluding) parts.push('<=' + cm.versionEndIncluding);\n            if (cm.versionEndExcluding) parts.push('<' + cm.versionEndExcluding);\n            if (!parts.length && p[5] && p[5] !== '*' && p[5] !== '-') parts.push(p[5]);\n            const r = parts.join(' ') || 'tum surumler';\n            cpeRanges[pair] = cpeRanges[pair] || [];\n            if (!cpeRanges[pair].includes(r) && cpeRanges[pair].length < 6) cpeRanges[pair].push(r);\n          }\n        }\n        if (node.children) walk(node.children);\n      }\n    };\n    for (const conf of (c.configurations || [])) walk(conf.nodes || []);\n\n    map[id] = {\n      cveId: id,\n      published: c.published || null,\n      lastModified: lastMod,\n      cvssScore, cvssSeverity, cvssVector, cvssVersion, cvssSource,\n      description: (((c.descriptions || []).find(x => x.lang === 'en') || {}).value || '').slice(0, 500),\n      cwe: (c.weaknesses || []).flatMap(w => (w.description || []).map(d => d.value)).filter(x => x && x !== 'NVD-CWE-noinfo'),\n      vendorRefs: [...new Set((c.references || []).map(rf => rf.url).filter(Boolean))].slice(0, 6),\n      cpePairs: [...cpePairs],\n      cpeRanges,\n      products: [...new Set([...cpePairs].map(x => x.split(':')[1]))]\n    };\n  }\n}\n\nconst truncated = totalResults != null && fetched < totalResults;\nif (truncated) errors.push('NVD sayfalama eksik: ' + fetched + '/' + totalResults + ' kayit cekildi');\nif (!errors.length && totalResults == null) errors.push('NVD yaniti bos');\n\n// Zamanlanmis kosuda, NVD eksiksiz ve hatasiz cekildiyse pencere baslangicini ilerlet\ntry {\n  const w = $('NVD Window').first().json;\n  if (w.scheduled && !errors.length) $getWorkflowStaticData('global').nvdLastSuccess = w.runStartedAt;\n} catch (e) {}\n\nreturn [{ json: { kind: 'nvd', count: Object.keys(map).length, data: map,\n  meta: { errors, totalResults, fetched, truncated } } }];\n"
+      },
+      "id": "ee2f4a8a-5732-46b9-9500-defbda52d622",
+      "name": "Normalize NVD CVEs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        4128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a0998e58-b94e-4ca7-89f9-558dd7dea4db",
+      "name": "CISA KEV Catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        4512
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// 3) CISA KEV katalogunu cveId -> kayit haritasina cevir (hata meta'ya yazilir)\nconst j = $input.first().json || {};\nconst map = {};\nconst errors = [];\nif (j.error || !Array.isArray(j.vulnerabilities)) {\n  errors.push(String(j.error ? (j.error.message || JSON.stringify(j.error)) : 'KEV yaniti beklenen formatta degil').slice(0, 200));\n}\nfor (const v of (j.vulnerabilities || [])) {\n  const id = (v.cveID || '').toUpperCase().trim();\n  if (!id) continue;\n  map[id] = {\n    name: v.vulnerabilityName || '',\n    dateAdded: v.dateAdded || null,\n    dueDate: v.dueDate || null,\n    requiredAction: v.requiredAction || null,\n    ransomware: ((v.knownRansomwareCampaignUse || '') + '').toLowerCase() === 'known'\n  };\n}\nreturn [{ json: { kind: 'kev', count: Object.keys(map).length, data: map, meta: { errors } } }];\n"
+      },
+      "id": "774ced6a-0a49-4244-b030-980203ff6da1",
+      "name": "Build KEV Map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        4512
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== ENVANTER LISTESI — KENDI ENVANTERINIZI BURAYA GIRIN ======\n// product       : raporlarda gorunecek urun adi\n// cpe           : NVD CPE vendor:product token(lari) — eslestirme YALNIZCA bunlara gore yapilir (kanit)\n// keywords      : (istege bagli) NVD CPE'si henuz yoksa CVE aciklamasinda aranacak kelimeler (kucuk harf).\n//                 Verilmezse cpe token'indaki vendor + urun ifadesi birlikte aranir. Bu eslesmeler 'dogrulanmadi' etiketlenir.\n// internetFacing: urun internete acik mi (Critical kosulu icin)\n// owner         : sorumlu ekip (raporda gorunur)\n// criticality   : business criticality (low/medium/high/critical)\n// dataClassification: veri siniflandirmasi (Restricted/Confidential/Internal/Public)\nconst INVENTORY = [\n  // ORNEK KAYITLAR — kendi envanterinizle degistirin. Format icin README > \"Envanter nasil girilir\".\n  { product: \"Fortinet FortiGate\", cpe: [\"fortinet:fortios\"], internetFacing: true, owner: \"Network\", criticality: \"critical\", dataClassification: \"Confidential\" },\n  { product: \"Ivanti Connect Secure\", cpe: [\"ivanti:connect_secure\",\"pulsesecure:pulse_connect_secure\"], internetFacing: true, owner: \"Network\", criticality: \"critical\", dataClassification: \"Confidential\" },\n  { product: \"Nginx\", cpe: [\"f5:nginx\",\"nginx:nginx\"], internetFacing: true, owner: \"Web\", criticality: \"high\", dataClassification: \"Internal\" },\n  { product: \"Microsoft Exchange Server\", cpe: [\"microsoft:exchange_server\"], internetFacing: true, owner: \"SysOps\", criticality: \"critical\", dataClassification: \"Restricted\" },\n  { product: \"VMware vCenter\", cpe: [\"vmware:vcenter_server\"], internetFacing: false, owner: \"SysOps\", criticality: \"critical\", dataClassification: \"Confidential\" },\n  { product: \"PostgreSQL\", cpe: [\"postgresql:postgresql\"], internetFacing: false, owner: \"DBA\", criticality: \"high\", dataClassification: \"Restricted\" },\n  { product: \"Jenkins\", cpe: [\"jenkins:jenkins\"], internetFacing: false, owner: \"DevOps\", criticality: \"high\", dataClassification: \"Confidential\" },\n  { product: \"IBM z/OS\", cpe: [\"ibm:z\\/os\"], internetFacing: false, owner: \"Mainframe\", criticality: \"critical\", dataClassification: \"Restricted\" },\n  { product: \"n8n\", cpe: [\"n8n:n8n\"], keywords: [\"n8n workflow\"], internetFacing: false, owner: \"SecOps\", criticality: \"high\", dataClassification: \"Confidential\" } // keywords: CPE henuz yoksa aciklamada aranir\n];\nreturn [{ json: { kind: 'inventory', count: INVENTORY.length, data: INVENTORY } }];"
+      },
+      "id": "df3e93fe-7463-4167-a2ac-4e9bfe9f0d62",
+      "name": "Inventory Registry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        4800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== RAPOR AYARLARI (AC/KAPA) ======\n// Bu degerleri degistirerek rapor bolumlerini ac/kapat.\nconst SETTINGS = {\n  includeDetectionQueries: true,  // CVE basina SPL + Sigma sorgusu uret ve \"Tespit / Inceleme\" bolumunu goster\n  includeMitre: true,             // CVE basina olasi MITRE ATT&CK teknigini goster\n  // SOC ortami: LLM'in SPL/Sigma'da kullanacagi gercek index/sourcetype adlari. KENDI ORTAMINIZA GORE DUZENLEYIN.\n  // Listede olmayan bir kaynak gerekirse model <kaynak_adi> yer tutucusu yazar.\n  socEnv: {\n    web: 'index=web sourcetype=access_combined',\n    waf: 'index=waf',\n    proxy: 'index=proxy',\n    firewall: 'index=network sourcetype=pan:traffic',\n    windows: 'index=wineventlog',\n    sysmon: 'index=sysmon sourcetype=XmlWinEventLog:Microsoft-Windows-Sysmon/Operational',\n    edr: 'index=edr',\n    linux: 'index=linux sourcetype=syslog',\n    vpn: 'index=vpn',\n    asset: 'index=asset_inventory'   // savunmasiz varlik/surum sorgulari icin (or. tarama/CMDB verisi)\n  },\n  // Bildirim hedefleri (Flow 1) — KENDI DEGERLERINIZI GIRIN (README > Yapilandirma)\n  emailFrom: 'vuln-intel@example.com',          // SMTP hesabinizin gonderebildigi adres\n  emailTo: 'soc-team@example.com',              // birden fazla alici: 'a@example.com, b@example.com'\n  telegramChatId: 'REPLACE_WITH_TELEGRAM_CHAT_ID' // kisi/grup chat ID'si (grup ise -100... ile baslar)\n};\nreturn [{ json: { kind: 'settings', data: SETTINGS } }];"
+      },
+      "id": "92637313-0fc3-4afa-b726-a759e58e4256",
+      "name": "Report Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        4320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ⚙️ Rapor ve bildirim ayarları (`Report Settings`)\n• `includeDetectionQueries` → CVE başına SPL + Sigma ve \"Tespit / İnceleme\" bölümü. Kapalıyken LLM'den hiç istenmez.\n• `includeMitre` → olası MITRE ATT&CK tekniği.\n• `socEnv` → SPL/Sigma'da kullanılacak gerçek index/sourcetype adlarınız (web, waf, proxy, firewall, windows, sysmon, edr, linux, vpn, asset). Listede olmayan kaynak için model `<kaynak_adi>` yazar.\n• `emailFrom` / `emailTo` → rapor e-postası (birden fazla alıcı virgülle).\n• `telegramChatId` → kişi veya grup chat ID'si (grup: `-100…`).",
+        "height": 440,
+        "width": 600,
+        "color": 6
+      },
+      "id": "f3217201-53b8-44e7-9cab-1360111d19bc",
+      "name": "Sticky - Settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        3300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ====== DINAMIK FEED KAYDI ======\n// Yeni feed eklemek icin bu listeye satir eklemeniz yeterli — baska dugum degisikligi gerekmez.\n// kind === 'rss' olanlar otomatik cekilir. Diger kind'lar bilgi amacli durur:\n//   api      -> ozel dugumlerle islenir (NVD API, EPSS, OSV, GitHub, VulnCheck)\n//   json/csv -> KEV gibi ozel dugumlerle islenir\n//   git/html -> n8n icinde guvenilir islenemez (cvelistV5, Rapid7, Qualys)\nconst FEEDS = [\n  // --- exploit / PoC sinyali ---\n  { id: 'exploit-db', name: 'Exploit-DB', kind: 'rss', category: 'public-exploit', url: 'https://www.exploit-db.com/rss.xml', enabled: true },\n  { id: 'zdi-published-advisories', name: 'ZDI Published', kind: 'rss', category: 'zero-day-advisory', url: 'https://www.zerodayinitiative.com/rss/published/', enabled: true },\n  { id: 'zdi-upcoming-advisories', name: 'ZDI Upcoming', kind: 'rss', category: 'zero-day-advisory', url: 'https://www.zerodayinitiative.com/rss/upcoming/', enabled: true },\n  { id: 'packetstorm-exploits', name: 'Packet Storm Exploits', kind: 'rss', category: 'public-exploit', url: 'https://packetstormsecurity.com/files/tags/exploit/rss', enabled: false }, // kapali: adres RSS yerine HTML engelleme sayfasi donduruyor\n\n  // --- tehdit istihbarati / kuratorlu CVE akislari ---\n  // Exploit dalindan cekilir ama 'exploit' sayilmaz: Correlate'te intelBrief olarak isaretlenir.\n  { id: 'cloudflare-zero-wire', name: 'Cloudflare Zero Wire', kind: 'rss', category: 'threat-intel', url: 'https://radar.cloudflare.com/zero-wire/feed', enabled: true },\n  { id: 'circl-sightings', name: 'CIRCL Sightings', kind: 'rss', category: 'threat-intel', url: 'https://vulnerability.circl.lu/sightings/feed.rss?per_page=50', enabled: true },\n  { id: 'cve-now', name: 'cve.now', kind: 'rss', category: 'threat-intel', url: 'https://cve.now/feed', enabled: true }, // CC BY-NC 4.0: kurum ici kullanim serbest\n\n  // --- vendor PSIRT ---\n  { id: 'microsoft-security-update-guide', name: 'Microsoft MSRC', kind: 'rss', category: 'vendor-advisory', url: 'https://api.msrc.microsoft.com/update-guide/rss', enabled: true },\n  { id: 'cisco-security-advisories', name: 'Cisco PSIRT', kind: 'rss', category: 'vendor-advisory', url: 'https://sec.cloudapps.cisco.com/security/center/psirtrss10/CiscoSecurityAdvisory.xml', enabled: true },\n  { id: 'fortinet-psirt-advisories', name: 'Fortinet PSIRT', kind: 'rss', category: 'vendor-advisory', url: 'https://filestore.fortinet.com/fortiguard/rss/ir.xml', enabled: true },\n  { id: 'paloalto-security-advisories', name: 'Palo Alto PSIRT', kind: 'rss', category: 'vendor-advisory', url: 'https://security.paloaltonetworks.com/rss.xml', enabled: true },\n  { id: 'oracle-security-alerts', name: 'Oracle CPU/Alerts', kind: 'rss', category: 'vendor-advisory', url: 'https://www.oracle.com/a/ocom/docs/corporate/rss-security-alerts.xml', enabled: false }, // kapali: adres yanit vermiyor (404)\n  { id: 'adobe-security-bulletins', name: 'Adobe Bulletins', kind: 'rss', category: 'vendor-advisory', url: 'https://helpx.adobe.com/security/security-bulletin.xml', enabled: false }, // kapali: RSS icerigi bos\n  { id: 'ubuntu-security-notices', name: 'Ubuntu USN', kind: 'rss', category: 'linux-security', url: 'https://ubuntu.com/security/notices/rss.xml', enabled: true },\n  { id: 'jenkins-security-advisories', name: 'Jenkins Advisories', kind: 'rss', category: 'devsecops-security', url: 'https://www.jenkins.io/security/advisories/rss.xml', enabled: true },\n\n  // --- scanner kapsami ---\n  { id: 'tenable-security-advisories', name: 'Tenable Advisories', kind: 'rss', category: 'scanner-intelligence', url: 'https://www.tenable.com/security/research/feed', enabled: true },\n  { id: 'tenable-newest-plugins', name: 'Tenable New Plugins', kind: 'rss', category: 'scanner-plugin', url: 'https://www.tenable.com/plugins/feeds?sort=newest', enabled: true },\n  { id: 'tenable-updated-plugins', name: 'Tenable Updated Plugins', kind: 'rss', category: 'scanner-plugin', url: 'https://www.tenable.com/plugins/feeds?sort=updated', enabled: true },\n\n  // --- ozel dugumlerle islenenler (bilgi amacli; rss olmadigi icin burada cekilmez) ---\n  { id: 'nvd-api-2', name: 'NVD CVE API 2.0', kind: 'api', category: 'cve-database', url: 'https://services.nvd.nist.gov/rest/json/cves/2.0', enabled: true },\n  { id: 'cisa-kev-catalog', name: 'CISA KEV Catalog', kind: 'json', category: 'known-exploited-vulnerability', url: 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json', enabled: true },\n  { id: 'first-epss-api', name: 'FIRST EPSS API', kind: 'api', category: 'exploit-prediction', url: 'https://api.first.org/data/v1/epss', enabled: true },\n  { id: 'osv-api', name: 'OSV.dev API', kind: 'api', category: 'package-security', url: 'https://api.osv.dev/v1/query', enabled: true },\n  { id: 'github-global-security-advisories-api', name: 'GitHub Advisories API', kind: 'api', category: 'package-security', url: 'https://api.github.com/advisories', enabled: true },\n  { id: 'vulncheck-exploit-intelligence', name: 'VulnCheck', kind: 'api', category: 'exploit-intelligence', url: 'https://api.vulncheck.com', enabled: false },\n  // --- n8n icinde islenemeyenler ---\n  { id: 'cve-org-cvelist-v5', name: 'CVE.org cvelistV5 (git)', kind: 'git', category: 'cve-database', url: 'https://github.com/CVEProject/cvelistV5', enabled: false },\n  { id: 'rapid7-vulnerability-database', name: 'Rapid7 DB (html)', kind: 'html', category: 'scanner-intelligence', url: 'https://www.rapid7.com/db/', enabled: false },\n  { id: 'qualys-security-alerts', name: 'Qualys Alerts (html)', kind: 'html', category: 'scanner-intelligence', url: 'https://www.qualys.com/research/security-alerts', enabled: false }\n];\nreturn FEEDS.filter(f => f.enabled && f.kind === 'rss').map(f => ({ json: f }));"
+      },
+      "id": "5a9586cf-49a5-478d-8423-10fb03915be2",
+      "name": "Feed Registry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        5120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kategoriye gore feed sec\nconst CATS = [\"public-exploit\",\"zero-day-advisory\",\"threat-intel\"];\nconst out = $input.all().filter(i => CATS.includes(i.json.category));\nif (!out.length) out.push({ json: { url: 'about:blank', category: CATS[0], name: 'placeholder' } });\nreturn out;"
+      },
+      "id": "a3922960-2af9-4fcc-bdfb-b3602937d689",
+      "name": "Select Exploit Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        4848
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "adebb288-01bd-44bc-aec3-433a65ec59ec",
+      "name": "RSS Reader - Exploit",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        4848
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 6) Exploit-DB + ZDI + PacketStorm -> PoC/exploit sinyal haritasi\nconst CVE_REGEX = /CVE-\\d{4}-\\d{4,7}/gi;\nconst map = {};\nconst errs = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (j.error) { // feed alinamadi: hangi feed oldugunu pairedItem ile bul\n    let fname = '?';\n    try { const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;\n      const f = $('Select Exploit Feeds').all()[pi && pi.item !== undefined ? pi.item : -1];\n      if (f && f.json) fname = f.json.name || f.json.id || f.json.url || '?'; } catch (e) {}\n    errs.push(fname + ': ' + String(j.error.message || j.error).slice(0, 120)); continue; }\n  const txt = [j.title, j.contentSnippet, j.content, j.summary].filter(Boolean).join(' ');\n  let src = 'exploit-feed';\n  try { src = new URL(j.link).hostname.replace(/^www\\./, ''); } catch (e) {}\n  for (const c of new Set((txt.match(CVE_REGEX) || []).map(x => x.toUpperCase()))) {\n    (map[c] = map[c] || []).push({\n      source: src,\n      title: (j.title || '').slice(0, 150),\n      link: j.link || '',\n      date: j.isoDate || j.pubDate || ''\n    });\n  }\n}\nreturn [{ json: { kind: 'exploit', count: Object.keys(map).length, data: map,\n  meta: { warnings: errs.length ? [errs.length + ' feed alinamadi: ' + errs.join(' | ')] : [] } } }];"
+      },
+      "id": "1d104d76-60ed-415f-b8a6-2f94e5b604e1",
+      "name": "Build Exploit Signal Map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1424,
+        4848
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kategoriye gore feed sec\nconst CATS = [\"vendor-advisory\",\"linux-security\",\"devsecops-security\"];\nconst out = $input.all().filter(i => CATS.includes(i.json.category));\nif (!out.length) out.push({ json: { url: 'about:blank', category: CATS[0], name: 'placeholder' } });\nreturn out;"
+      },
+      "id": "7abe2ed6-ddf9-4d29-8eeb-e305f400b776",
+      "name": "Select Vendor Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        5040
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "e5a121ea-67b3-458f-858b-b9af4bd326ba",
+      "name": "RSS Reader - Vendor",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        5040
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 8) Vendor PSIRT feed'leri -> patch/advisory sinyal haritasi\nconst CVE_REGEX = /CVE-\\d{4}-\\d{4,7}/gi;\nconst map = {};\nconst errs = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (j.error) { // feed alinamadi: hangi feed oldugunu pairedItem ile bul\n    let fname = '?';\n    try { const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;\n      const f = $('Select Vendor Feeds').all()[pi && pi.item !== undefined ? pi.item : -1];\n      if (f && f.json) fname = f.json.name || f.json.id || f.json.url || '?'; } catch (e) {}\n    errs.push(fname + ': ' + String(j.error.message || j.error).slice(0, 120)); continue; }\n  const txt = [j.title, j.contentSnippet, j.content, j.summary].filter(Boolean).join(' ');\n  let vendor = 'vendor';\n  try { vendor = new URL(j.link).hostname.replace(/^www\\./, ''); } catch (e) {}\n  for (const c of new Set((txt.match(CVE_REGEX) || []).map(x => x.toUpperCase()))) {\n    (map[c] = map[c] || []).push({\n      vendor,\n      title: (j.title || '').slice(0, 150),\n      link: j.link || '',\n      date: j.isoDate || j.pubDate || ''\n    });\n  }\n}\nreturn [{ json: { kind: 'vendor', count: Object.keys(map).length, data: map,\n  meta: { warnings: errs.length ? [errs.length + ' feed alinamadi: ' + errs.join(' | ')] : [] } } }];"
+      },
+      "id": "12250e68-2d4d-47c4-98dc-99305725a8d3",
+      "name": "Build Vendor Signal Map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1424,
+        5040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kategoriye gore feed sec\nconst CATS = [\"scanner-intelligence\",\"scanner-plugin\"];\nconst out = $input.all().filter(i => CATS.includes(i.json.category));\nif (!out.length) out.push({ json: { url: 'about:blank', category: CATS[0], name: 'placeholder' } });\nreturn out;"
+      },
+      "id": "d0c90947-2bba-4bc7-addd-e9f0dc96295c",
+      "name": "Select Scanner Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        5232
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "330cc0c7-b57b-43ae-bc54-f82cefb38357",
+      "name": "RSS Reader - Scanner",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        5232
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 9) Tenable advisory + plugin feed'leri -> scanner kapsam haritasi\n// (Rapid7/Qualys HTML sayfalari guvenilir parse edilemedigi icin kapsam disi — sticky nota bakin)\nconst CVE_REGEX = /CVE-\\d{4}-\\d{4,7}/gi;\nconst map = {};\nconst errs = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (j.error) { // feed alinamadi: hangi feed oldugunu pairedItem ile bul\n    let fname = '?';\n    try { const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;\n      const f = $('Select Scanner Feeds').all()[pi && pi.item !== undefined ? pi.item : -1];\n      if (f && f.json) fname = f.json.name || f.json.id || f.json.url || '?'; } catch (e) {}\n    errs.push(fname + ': ' + String(j.error.message || j.error).slice(0, 120)); continue; }\n  const txt = [j.title, j.contentSnippet, j.content, j.summary].filter(Boolean).join(' ');\n  for (const c of new Set((txt.match(CVE_REGEX) || []).map(x => x.toUpperCase()))) {\n    (map[c] = map[c] || []).push({\n      source: 'tenable',\n      title: (j.title || '').slice(0, 150),\n      link: j.link || ''\n    });\n  }\n}\nreturn [{ json: { kind: 'scanner', count: Object.keys(map).length, data: map,\n  meta: { warnings: errs.length ? [errs.length + ' feed alinamadi: ' + errs.join(' | ')] : [] } } }];"
+      },
+      "id": "b070c540-0887-44df-9e23-42b59281eb74",
+      "name": "Build Scanner Signal Map",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1424,
+        5232
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 6
+      },
+      "id": "b5df728e-bab1-42ce-b9ac-c21aebf8d2f1",
+      "name": "Merge All Signals",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        4512
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Eslestirme 'Inventory Registry' dugumundeki envanterden gelir — burada config YOK.\nconst MAX_RECORDS = 200; // downstream zenginlestirme icin ust sinir\n\n// Tum sinyal dallarini topla (Merge'den kind etiketiyle gelir)\nconst branches = {};\nconst sourceErrors = [];   // NVD/KEV/envanter: rapor eksik olabilir (bildirim tetikler)\nconst sourceWarnings = []; // RSS feed hatalari: raporda gosterilir, tek basina bildirim tetiklemez\nlet nvdMeta = {};\nfor (const it of $input.all()) {\n  const k = it.json.kind;\n  if (!k) continue;\n  branches[k] = it.json.data || {};\n  const errs = (it.json.meta && it.json.meta.errors) || [];\n  for (const e of errs) sourceErrors.push(k + ': ' + e);\n  for (const w of ((it.json.meta && it.json.meta.warnings) || [])) sourceWarnings.push(k + ': ' + w);\n  if (k === 'nvd') nvdMeta = it.json.meta || {};\n}\nfor (const k of ['nvd', 'kev', 'inventory']) if (!(k in branches)) sourceErrors.push(k + ': veri gelmedi');\nconst nvd = branches.nvd || {}, kev = branches.kev || {}, expl = branches.exploit || {},\n      vend = branches.vendor || {}, scan = branches.scanner || {};\nconst inventory = Array.isArray(branches.inventory) ? branches.inventory : [];\n\n// ZDI kayitlari koordineli advisory'dir, exploit degildir\nconst isAdvisorySource = (src) => /(^|\\.)zerodayinitiative\\.com$/i.test(src || '');\n// Tehdit istihbarati akislari (Zero Wire / CIRCL sightings / cve.now): CVE'yi gundeme tasir, istismar kaniti degildir\nconst isIntelSource = (src) => /^(radar\\.cloudflare\\.com|vulnerability\\.circl\\.lu|cve\\.now)$/i.test(src || '');\n\n// Anahtar kelime yedegi (yalnizca NVD CPE'si henuz yoksa):\n// asset.keywords (varsa) VEYA cpe token'indaki vendor + urun ifadesinin ikisi birden aciklamada tam kelime olarak gecmeli.\n// vendor === urun olan token'lar (php:php gibi) cok genel oldugu icin turetilmez.\nconst reEsc = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst hasWord = (text, w) => w && new RegExp('(^|[^a-z0-9])' + reEsc(w) + '([^a-z0-9]|$)').test(text);\nfunction keywordHit(asset, text) {\n  if (!text) return null;\n  for (const kw of (asset.keywords || [])) {\n    const k = ('' + kw).toLowerCase().trim();\n    if (k && hasWord(text, k)) return 'keyword:' + k;\n  }\n  for (const cp of (asset.cpe || [])) {\n    const [v, p] = ('' + cp).toLowerCase().split(':');\n    if (!v || !p || v === p) continue;\n    const vw = v.replace(/_/g, ' '), pw = p.replace(/_/g, ' ');\n    if (hasWord(text, vw) && hasWord(text, pw)) return 'keyword:' + vw + ' + ' + pw;\n  }\n  return null;\n}\n\n// CVE evreni: NVD penceresi + exploit-sinyalli CVE'ler\nconst ids = new Set(Object.keys(nvd));\nfor (const c of Object.keys(expl)) ids.add(c);\n\nconst records = [];\nfor (const id of ids) {\n  const n = nvd[id] || { cveId: id, cvssScore: null, cvssSeverity: null, cvssVector: null,\n                         description: '', products: [], cpePairs: [], cpeRanges: {}, published: null, lastModified: null };\n  const explAll = expl[id] || [], vendHits = vend[id] || [], scanHits = scan[id] || [];\n  const explHits = explAll.filter(h => !isAdvisorySource(h.source) && !isIntelSource(h.source));\n  const zdiHits = explAll.filter(h => isAdvisorySource(h.source));\n  const intelHits = explAll.filter(h => isIntelSource(h.source));\n\n  // ---- envanter eslestirme: once NVD CPE kaniti ----\n  const cvePairs = new Set((n.cpePairs || []).map(x => ('' + x).toLowerCase()));\n  const matchedInventory = [];\n  let matchEvidence = null;\n  if (cvePairs.size) {\n    for (const asset of inventory) {\n      const assetCpes = (asset.cpe || []).map(x => ('' + x).toLowerCase().replace(/\\\\(.)/g, '$1'));\n      const hit = assetCpes.filter(cp => cvePairs.has(cp));\n      if (hit.length) {\n        matchedInventory.push({\n          product: asset.product, owner: asset.owner || null, criticality: asset.criticality || null,\n          dataClassification: asset.dataClassification || null, internetFacing: !!asset.internetFacing,\n          matchedCpe: hit, evidence: 'cpe',\n          versions: hit.flatMap(cp => (n.cpeRanges || {})[cp] || []).slice(0, 6)\n        });\n      }\n    }\n    if (matchedInventory.length) matchEvidence = 'cpe';\n  } else {\n    // ---- CPE yok: dogrulanmamis anahtar kelime eslesmesi (ayri etiketlenir, CRITICAL olamaz) ----\n    const text = (n.description || '').toLowerCase();\n    for (const asset of inventory) {\n      const why = keywordHit(asset, text);\n      if (why) {\n        matchedInventory.push({\n          product: asset.product, owner: asset.owner || null, criticality: asset.criticality || null,\n          dataClassification: asset.dataClassification || null, internetFacing: !!asset.internetFacing,\n          matchedCpe: [], evidence: why, versions: []\n        });\n      }\n    }\n    if (matchedInventory.length) matchEvidence = 'keyword';\n  }\n\n  records.push({\n    ...n,\n    kev: kev[id] || null,\n    knownExploited: !!kev[id],\n    publicExploit: explHits.length > 0,\n    exploitSignals: explHits.slice(0, 5),\n    zdiAdvisory: zdiHits.length > 0,\n    advisorySignals: zdiHits.slice(0, 3),\n    intelBrief: intelHits.length > 0,\n    intelSignals: intelHits.slice(0, 3),\n    vendorPatch: vendHits.length > 0,\n    vendorSignals: vendHits.slice(0, 5),\n    scannerPlugin: scanHits.length > 0,\n    scannerSignals: scanHits.slice(0, 3),\n    matchedInventory,\n    matchEvidence,\n    stackHits: matchedInventory.map(m => m.product),\n    stackMatch: matchedInventory.length > 0,\n    internetFacing: matchedInventory.some(m => m.internetFacing)\n  });\n}\n\n// Ilginc olanlar: envanter eslesmesi VEYA KEV VEYA exploit sinyali VEYA CVSS>=9\nlet interesting = records.filter(r =>\n  r.stackMatch || r.knownExploited || r.publicExploit || (r.cvssScore ?? 0) >= 9\n);\ninteresting.sort((a, b) =>\n  (b.stackMatch - a.stackMatch) || ((b.matchEvidence === 'cpe') - (a.matchEvidence === 'cpe')) ||\n  (b.knownExploited - a.knownExploited) || (b.publicExploit - a.publicExploit) ||\n  ((b.cvssScore ?? 0) - (a.cvssScore ?? 0))\n);\nconst stackMatchedTotal = records.filter(r => r.stackMatch).length;\n// Envanter eslesmeleri ust sinirdan muaf: hepsi tutulur, sinir yalnizca eslesmesiz (KEV/exploit/CVSS>=9) kayitlara uygulanir\n{\n  const stackRecs = interesting.filter(r => r.stackMatch);\n  const otherRecs = interesting.filter(r => !r.stackMatch);\n  interesting = stackRecs.concat(otherRecs.slice(0, Math.max(0, MAX_RECORDS - stackRecs.length)));\n}\n\nlet windowHours = null;\ntry { windowHours = $('NVD Window').first().json.windowHours; } catch (e) {}\n\nconst stats = {\n  nvdCves: Object.keys(nvd).length,\n  nvdTotalResults: nvdMeta.totalResults ?? null,\n  nvdTruncated: !!nvdMeta.truncated,\n  windowHours,\n  kevTotal: Object.keys(kev).length,\n  exploitSignaledCves: Object.keys(expl).length,\n  vendorSignaledCves: Object.keys(vend).length,\n  scannerSignaledCves: Object.keys(scan).length,\n  inventoryAssets: inventory.length,\n  candidateRecords: interesting.length,\n  stackMatched: stackMatchedTotal,\n  stackMatchedCpe: records.filter(r => r.matchEvidence === 'cpe').length,\n  stackMatchedKeyword: records.filter(r => r.matchEvidence === 'keyword').length,\n  sourceErrors,\n  sourceWarnings,\n  runAt: new Date().toISOString()\n};\n\nreturn [{ json: { stats, records: interesting } }];\n"
+      },
+      "id": "50aed8a5-50d5-4295-b881-5a72dae257b3",
+      "name": "Correlate + Stack Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        4576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 4) EPSS API icin CVE listesini 50'lik gruplara bol\nconst records = $input.first().json.records || [];\nconst ids = records.map(r => r.cveId);\nif (!ids.length) return [{ json: { cveBatch: null, _empty: true } }];\nconst batches = [];\nfor (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50).join(','));\nreturn batches.map(b => ({ json: { cveBatch: b } }));"
+      },
+      "id": "a9705e2f-4548-4cec-bbe4-daac3fca306e",
+      "name": "Prepare EPSS Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        4576
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.first.org/data/v1/epss?cve={{ $json.cveBatch }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "c25eb9ac-98c8-4d2c-a4ce-4fe270d7f19b",
+      "name": "EPSS Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        4576
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// EPSS yanitlarini topla ve kayitlara isle\nconst epssMap = {};\nfor (const item of $input.all()) {\n  for (const row of (item.json.data || [])) {\n    epssMap[(row.cve || '').toUpperCase()] = {\n      epss: parseFloat(row.epss),\n      percentile: parseFloat(row.percentile)\n    };\n  }\n}\nconst payload = $('Correlate + Stack Filter').first().json;\nfor (const r of payload.records) {\n  const e = epssMap[r.cveId];\n  r.epss = e ? e.epss : null;\n  r.epssPercentile = e ? e.percentile : null;\n}\npayload.stats.epssScored = Object.keys(epssMap).length;\nreturn [{ json: payload }];"
+      },
+      "id": "d3f68e66-afca-4f50-a2cd-c2a4f5557108",
+      "name": "Merge EPSS Scores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        4576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 5+7) GitHub/OSV/VulnCheck per-CVE zenginlestirme — sadece en kritik adaylar\n// GitHub anonim limitleri: core 60/saat, search 10/dk. Saatlik kosuda 15 CVE x (1 advisory + 1 search) + 7 sn bekleme bu sinirin altinda kalir.\nconst MAX_OSS_LOOKUPS = 15;\nconst records = $('Merge EPSS Scores').first().json.records || [];\nconst candidates = records\n  .filter(r => r.stackMatch || r.knownExploited || (r.epss ?? 0) >= 0.5)\n  .slice(0, MAX_OSS_LOOKUPS);\nif (!candidates.length) return [{ json: { cveId: null, _noCves: true } }];\nreturn candidates.map(r => ({ json: { cveId: r.cveId } }));"
+      },
+      "id": "27aa9d6b-0a43-46fe-b62a-4583697dfa85",
+      "name": "Prepare OSS Lookups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        4576
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "d2887c1d-69a5-4ce2-a453-4473c72cd47e",
+      "name": "Loop OSS Enrichment",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2992,
+        4576
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.osv.dev/v1/vulns/{{ $json.cveId }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e5c37f63-06f3-448e-be67-a94b534639c5",
+      "name": "OSV Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3216,
+        4976
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/advisories?cve_id={{ $('Loop OSS Enrichment').first().json.cveId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-vuln-intel"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "d11367d4-fe33-4718-82cb-c7a22f712b38",
+      "name": "GitHub Advisories Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3440,
+        4976
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/repositories",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $('Loop OSS Enrichment').first().json.cveId }}"
+            },
+            {
+              "name": "sort",
+              "value": "stars"
+            },
+            {
+              "name": "per_page",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-vuln-intel"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "793ba24f-99ad-48d4-8fc8-6798564381d4",
+      "name": "GitHub PoC Repo Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3664,
+        4976
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// GitHub Advisory + OSV + GitHub PoC repo aramasi + VulnCheck -> tek kayit.\n// Bu dugumun ciktisi Wait -> Loop'a geri doner; Aggregate OSS Results bu kayitlari toplar.\nconst cveId = $('Loop OSS Enrichment').first().json.cveId;\nconst out = { cveId, ghAdvisories: 0, ghEcosystems: [], ghSeverity: null,\n              osvFound: false, osvAffected: [], pocCount: 0, pocRepos: [], pocTopStars: 0, pocSearchTotal: 0,\n              vcChecked: false, vcKev: false, vcXdb: 0, vcReportedExploitation: 0, vcError: null };\nif (!cveId) return [{ json: out }];\n\n// GitHub Advisory (dizi yaniti item'lara bolunur -> dugum referansiyla oku)\nconst eco = new Set();\ntry {\n  for (const item of $('GitHub Advisories Lookup').all()) {\n    const a = item.json || {};\n    if (!a.ghsa_id && !a.cve_id) continue;\n    out.ghAdvisories++;\n    if (a.severity && !out.ghSeverity) out.ghSeverity = a.severity;\n    for (const v of (a.vulnerabilities || [])) {\n      const e = v.package && v.package.ecosystem;\n      if (e) eco.add(e);\n    }\n  }\n} catch (e) {}\nout.ghEcosystems = [...eco];\n\n// OSV\ntry {\n  const osv = $('OSV Lookup').first().json;\n  if (osv && osv.id) {\n    out.osvFound = true;\n    const aff = new Set();\n    for (const a of (osv.affected || [])) {\n      const p = a.package || {};\n      if (p.name) aff.add((p.ecosystem ? p.ecosystem + '/' : '') + p.name);\n    }\n    out.osvAffected = [...aff].slice(0, 10);\n  }\n} catch (e) {}\n\n// GitHub PoC ADAYLARI: fork olmayan ve depo adinda CVE kimligi gecen depolar.\n// Dogrulanmamistir; tek basina \"public exploit\" sayilmaz.\ntry {\n  const gh = $('GitHub PoC Repo Search').first().json || {};\n  const items = (gh.items || []).filter(r => !r.fork && (r.full_name || '').toUpperCase().includes(cveId));\n  out.pocSearchTotal = gh.total_count || 0;\n  out.pocCount = items.length;\n  out.pocRepos = items.slice(0, 3).map(r => ({ name: r.full_name, url: r.html_url, stars: r.stargazers_count }));\n  out.pocTopStars = items.length ? Math.max(...items.map(r => r.stargazers_count || 0)) : 0;\n} catch (e) {}\n\n// VulnCheck KEV indeksi\ntry {\n  const vc = $('VulnCheck Enrichment').first().json || {};\n  if (Array.isArray(vc.data)) {\n    out.vcChecked = true;\n    out.vcKev = vc.data.length > 0;\n    out.vcXdb = vc.data.reduce((n, d) => n + ((d.vulncheck_xdb || []).length), 0);\n    out.vcReportedExploitation = vc.data.reduce((n, d) => n + ((d.vulncheck_reported_exploitation || []).length), 0);\n  } else if (vc.error) {\n    out.vcError = String(vc.error.message || vc.error).slice(0, 150);\n  }\n} catch (e) {}\n\nreturn [{ json: out }];\n"
+      },
+      "id": "e6f2ba88-e933-4f82-9f98-fcba178619f1",
+      "name": "Collect OSS Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3888,
+        4976
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.vulncheck.com/v3/index/vulncheck-kev?cve={{ $('Loop OSS Enrichment').first().json.cveId }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "35a60815-8222-4ebd-b741-e04447b0e740",
+      "name": "VulnCheck Enrichment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4176,
+        4976
+      ],
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "amount": 7
+      },
+      "id": "30a65e38-165e-4164-a41e-42da6c11dcab",
+      "name": "Wait 7s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4464,
+        4976
+      ],
+      "webhookId": "228f7b29-b18b-40f2-8813-7206d1a5a900"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "ossResults",
+        "options": {}
+      },
+      "id": "3bc2c025-3b83-4e07-bb41-e82eddd15054",
+      "name": "Aggregate OSS Results",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3216,
+        4528
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 10) Onceliklendirme matrisi — Critical/High/Medium/Low\nconst payload = $('Merge EPSS Scores').first().json;\nconst records = payload.records || [];\n\n// OSS sonuclarini isle\nconst ossMap = {};\nlet vcErrors = 0;\nfor (const o of ($input.first().json.ossResults || [])) {\n  if (o && o.cveId) ossMap[o.cveId] = o;\n  if (o && o.vcError) vcErrors++;\n}\nfor (const r of records) {\n  const o = ossMap[r.cveId];\n  r.packageImpact = o ? { ghAdvisories: o.ghAdvisories, ecosystems: o.ghEcosystems, osvAffected: o.osvAffected } : null;\n  if (o) {\n    r.pocRepos = o.pocRepos || [];            // dogrulanmamis GitHub PoC adaylari\n    r.pocCount = o.pocCount || 0;\n    r.pocTopStars = o.pocTopStars || 0;\n    r.vulncheckKev = !!o.vcKev;\n    r.vulncheckXdb = o.vcXdb || 0;\n    if (r.vulncheckXdb > 0) r.publicExploit = true; // VulnCheck XDB: dogrulanmis exploit kaydi\n  }\n}\n\nconst RANK = { critical: 4, high: 3, medium: 2, low: 1 };\nconst bizCrit = (r) => (r.matchedInventory || []).reduce((acc, m) =>\n  (RANK[(m.criticality || '').toLowerCase()] || 0) > (RANK[(acc || '').toLowerCase()] || 0) ? m.criticality : acc, null);\n\nfunction score(r) {\n  const reasons = [];\n  const epss = r.epss ?? 0, cvss = r.cvssScore ?? 0;\n  const exploited = r.knownExploited || r.vulncheckKev;\n\n  if (r.stackMatch) {\n    const verified = r.matchEvidence === 'cpe';\n    // ---- CRITICAL: stack eslesmesi + agir istismar sinyali ----\n    if (r.knownExploited) reasons.push('CISA KEV (aktif istismar)');\n    if (r.vulncheckKev && !r.knownExploited) reasons.push('VulnCheck KEV (istismar kaniti)');\n    if (r.publicExploit && epss >= 0.70) reasons.push('Public exploit + EPSS>=0.70');\n    if (cvss >= 9.0 && r.internetFacing) reasons.push('CVSS>=9.0 + internet-facing urun');\n    if (reasons.length) {\n      if (verified) return ['CRITICAL', reasons];\n      return ['HIGH', [...reasons, 'CPE dogrulanmadi (anahtar kelime eslesmesi) -> en fazla HIGH']];\n    }\n\n    // ---- HIGH ----\n    if (epss >= 0.50) reasons.push('EPSS>=0.50');\n    if (r.publicExploit && !exploited) reasons.push('Public exploit var, aktif istismar dogrulanmadi');\n    if (r.vendorPatch) reasons.push('Vendor patch/advisory yayinlandi');\n    if (r.scannerPlugin) reasons.push('Scanner plugin mevcut');\n    if ((bizCrit(r) || '').toLowerCase() === 'critical' && r.internetFacing) reasons.push('Kritik is varligi + internet-facing');\n    if (reasons.length) return ['HIGH', reasons];\n\n    // ---- MEDIUM: kurumda var ama sinyal zayif ----\n    const m = [r.internetFacing ? 'Stack eslesmesi, dusuk istismar sinyali' : 'Stack eslesmesi var, internet-facing degil'];\n    if (r.pocCount > 0) m.push('Dogrulanmamis GitHub PoC adayi');\n    if (r.zdiAdvisory) m.push('ZDI advisory');\n    return ['MEDIUM', m];\n  }\n\n  // Stack eslesmesi yok:\n  if (cvss >= 7.0 && !r.publicExploit && !exploited) return ['MEDIUM', ['CVSS yuksek, exploit/KEV yok']];\n  if (exploited || r.publicExploit) return ['MEDIUM', ['Istismar sinyali var, stack eslesmesi yok']];\n  if (r.vendorPatch || r.scannerPlugin || r.zdiAdvisory || r.intelBrief) return ['LOW', ['Yalnizca advisory/plugin/istihbarat sinyali']];\n  return ['LOW', ['Dusuk sinyal']];\n}\n\nconst buckets = { CRITICAL: [], HIGH: [], MEDIUM: [], LOW: [] };\nfor (const r of records) {\n  const [p, reasons] = score(r);\n  r.priority = p; r.priorityReasons = reasons;\n  buckets[p].push(r);\n}\nconst slim = r => ({\n  cveId: r.cveId, cvssScore: r.cvssScore, cvssSeverity: r.cvssSeverity, cvssVector: r.cvssVector, cvssVersion: r.cvssVersion || null,\n  cvssSource: r.cvssSource || null, cwe: r.cwe || [], published: r.published, lastModified: r.lastModified,\n  vendorRefs: r.vendorRefs || [],\n  previouslyNotified: r.previouslyNotified || false,\n  firstNotifiedAt: r.firstNotifiedAt || null,\n  epss: r.epss, knownExploited: r.knownExploited, ransomware: r.kev ? r.kev.ransomware : false,\n  kevDateAdded: r.kev ? (r.kev.dateAdded || null) : null,\n  kevDueDate: r.kev ? (r.kev.dueDate || null) : null,\n  kevRequiredAction: r.kev ? (r.kev.requiredAction || null) : null,\n  exploitTitles: (r.exploitSignals || []).slice(0, 3).map(s => (s.source || '') + ': ' + (s.title || '')),\n  intelTitles: (r.intelSignals || []).slice(0, 3).map(s => (s.source || '') + ': ' + (s.title || '')),\n  vulncheckKev: r.vulncheckKev || false, vulncheckXdb: r.vulncheckXdb || 0, zdiAdvisory: r.zdiAdvisory || false,\n  intelBrief: r.intelBrief || false,\n  intelSources: [...new Set((r.intelSignals || []).map(s => s.source))],\n  publicExploit: r.publicExploit, vendorPatch: r.vendorPatch, scannerPlugin: r.scannerPlugin,\n  stackHits: r.stackHits, internetFacing: r.internetFacing, priority: r.priority,\n  matchedInventory: r.matchedInventory || [],\n  matchEvidence: r.matchEvidence || null,\n  businessCriticality: bizCrit(r),\n  dataClassifications: [...new Set((r.matchedInventory || []).map(m => m.dataClassification).filter(Boolean))],\n  cpeProducts: (r.products || []).slice(0, 8),\n  pocCount: r.pocCount || 0, pocTopStars: r.pocTopStars || 0, pocRepos: (r.pocRepos || []).slice(0, 2),\n  priorityReasons: r.priorityReasons,\n  packageImpact: r.packageImpact,\n  description: (r.description || '').slice(0, 1500), // LLM icin tam aciklama (rapor tablosu kendi kisaltmasini yapar)\n  refs: [...(r.exploitSignals || []), ...(r.intelSignals || []), ...(r.vendorSignals || [])].slice(0, 3).map(s => s.link)\n});\n\nconst stats = {\n  ...payload.stats,\n  ossEnriched: Object.keys(ossMap).length,\n  vulncheckErrors: vcErrors,\n  criticalCount: buckets.CRITICAL.length,\n  highCount: buckets.HIGH.length,\n  mediumCount: buckets.MEDIUM.length,\n  lowCount: buckets.LOW.length\n};\n\n// Raporlama yalnizca envanter eslesmelerinden yapilir; ust sinir Prepare Analysis Queue'da (pencere filtresinden SONRA) uygulanir.\nconst order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };\nconst inventoryMatched = records.filter(r => r.stackMatch)\n  .sort((a, b) => (order[a.priority] - order[b.priority]) || ((RANK[(bizCrit(b) || '').toLowerCase()] || 0) - (RANK[(bizCrit(a) || '').toLowerCase()] || 0)) || ((b.cvssScore ?? 0) - (a.cvssScore ?? 0)))\n  .map(slim);\n\nreturn [{ json: { stats, inventoryMatched } }];\n"
+      },
+      "id": "fe8ce92f-45fb-4cd3-b93a-f542b2593493",
+      "name": "Priority Scoring",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        4528
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Envanterle eslesen CVE'leri analiz kuyruguna koy + 4 saatlik bildirim penceresi + analiz onbellegi\nconst MAX_ANALYSIS = 25;                    // LLM'e gidecek azami CVE\nconst WINDOW_MS = 4 * 60 * 60 * 1000;       // ilk bildirimden sonra \"daha once bildirildi\" olarak gosterim suresi\nconst PURGE_MS = 72 * 60 * 60 * 1000;       // NVD penceresinden (en fazla 36s) uzun olmali; yoksa ayni CVE yeniden \"yeni\" olur\nconst CACHE_MS = 72 * 60 * 60 * 1000;       // LLM analiz onbellegi omru\n\nconst payload = $('Priority Scoring').first().json;\nconst stats = payload.stats || {};\nconst allMatched = payload.inventoryMatched || [];\nconst order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };\n\n// Ayarlar\nlet settings = { includeDetectionQueries: true, includeMitre: true };\ntry { settings = { ...settings, ...($('Report Settings').first().json.data || {}) }; } catch (e) {}\n\n// Tetikleme turu: Schedule mi Manuel mi? (manuel ise pencere/etiket UYGULANMAZ, state'e dokunulmaz)\nlet isScheduled = false;\ntry { isScheduled = $('Schedule Trigger (Every 1h)').isExecuted === true; } catch (e) { isScheduled = false; }\n\nconst now = Date.now();\nconst sd = $getWorkflowStaticData('global');\n\n// ---- Eski CVE filtresi (anlamli degisiklik filtresi) ----\n// NVD sorgusu lastModified'a gore calisir; yayini 30 gunden eski bir CVE yalnizca su durumlarda rapora girer:\n//   KEV'e son 7 gunde eklendi / onceki durumda olmayan exploit sinyali / CVSS degisti / ilk kez CPE ile envanter eslesmesi.\n// Durum ozeti sd.cveSnap'te tutulur. Kurulumdan sonraki ilk 36 saat (NVD azami penceresi) \"tohumlama\" donemidir:\n// bu donemde gecmisi bilinmeyen eski CVE yalnizca KEV/exploit sinyaliyle raporlanir, sonra yeni gorulen eski CVE \"ilk eslesme\" sayilir.\nconst OLD_MS = 30 * 24 * 3600 * 1000, KEV_RECENT_MS = 7 * 24 * 3600 * 1000;\nconst SEED_MS = 36 * 3600 * 1000, SNAP_KEEP_MS = 90 * 24 * 3600 * 1000;\nsd.cveSnap = sd.cveSnap || {};\nif (isScheduled && !sd.cveSnapSince) sd.cveSnapSince = now;\nconst seeded = !!sd.cveSnapSince && (now - sd.cveSnapSince) > SEED_MS;\nconst sig = r => ({ cvss: r.cvssScore ?? null, kev: !!r.knownExploited,\n  expl: !!(r.publicExploit || r.vulncheckKev || (r.vulncheckXdb || 0) > 0), cpe: r.matchEvidence === 'cpe' });\nfunction oldReason(r) {\n  const pub = Date.parse(r.published || '');\n  if (isNaN(pub) || now - pub <= OLD_MS) return 'yeni';\n  const s = sig(r), prev = sd.cveSnap[r.cveId];\n  const kevAdded = Date.parse(r.kevDateAdded || '');\n  if (!isNaN(kevAdded) && now - kevAdded <= KEV_RECENT_MS) return \"KEV'e yeni eklendi (\" + r.kevDateAdded + ')';\n  if (prev) {\n    if (s.kev && !prev.kev) return \"KEV'e eklendi\";\n    if (s.expl && !prev.expl) return 'yeni exploit sinyali';\n    if (s.cvss != null && prev.cvss != null && s.cvss !== prev.cvss) return 'CVSS degisti (' + prev.cvss + ' -> ' + s.cvss + ')';\n    if (s.cpe && !prev.cpe) return 'ilk kez CPE ile envanter eslesmesi';\n    return null;\n  }\n  if (seeded) return 'ilk kez envanter eslesmesi';\n  if (s.expl) return 'exploit sinyali';\n  return null;\n}\nlet oldFiltered = 0;\nconst all = [];\nfor (const r of allMatched) {\n  const why = oldReason(r);\n  if (why == null) { oldFiltered++; continue; }\n  all.push(why === 'yeni' ? r : { ...r, oldChangeReason: why });\n}\nif (isScheduled) {\n  for (const r of allMatched) {\n    const pub = Date.parse(r.published || '');\n    if (!isNaN(pub) && now - pub > OLD_MS) sd.cveSnap[r.cveId] = { ...sig(r), at: now };\n  }\n  for (const k of Object.keys(sd.cveSnap)) if (now - (sd.cveSnap[k].at || 0) > SNAP_KEEP_MS) delete sd.cveSnap[k];\n}\nsd.notifyLog = sd.notifyLog || {};       // { 'CVE-...': firstNotifiedAtMillis }\nsd.analysisCache = sd.analysisCache || {}; // { 'CVE-...|lastModified': { a, at } }\n\nlet candidates;\nlet suppressed = 0;\nif (isScheduled) {\n  for (const k of Object.keys(sd.notifyLog)) if (now - sd.notifyLog[k] > PURGE_MS) delete sd.notifyLog[k];\n  for (const k of Object.keys(sd.analysisCache)) if (now - (sd.analysisCache[k].at || 0) > CACHE_MS) delete sd.analysisCache[k];\n  candidates = [];\n  for (const r of all) {\n    const first = sd.notifyLog[r.cveId];\n    if (first == null) candidates.push({ ...r, previouslyNotified: false });\n    else if (now - first <= WINDOW_MS) candidates.push({ ...r, previouslyNotified: true, firstNotifiedAt: new Date(first).toISOString() });\n    else suppressed++; // ilk bildirim > 4 saat once -> rapora ALINMAZ\n  }\n} else {\n  candidates = all.map(r => ({ ...r, previouslyNotified: false }));\n}\n\n// Yeni kayitlar once, sonra oncelik ve CVSS\ncandidates.sort((a, b) => (a.previouslyNotified - b.previouslyNotified) || (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.cvssScore ?? 0) - (a.cvssScore ?? 0));\nconst capped = candidates.slice(0, MAX_ANALYSIS);\nconst cappedOut = candidates.length - capped.length;\n// Ust sinir disinda kalan YENI eslesmeler LLM analizi olmadan rapordaki listeye girer (kaybolmaz, sonraki kosuda tekrar etmez)\nconst overflow = candidates.slice(MAX_ANALYSIS).filter(r => !r.previouslyNotified).map(r => ({\n  cveId: r.cveId, priority: r.priority, cvssScore: r.cvssScore ?? null, epss: r.epss ?? null,\n  knownExploited: !!r.knownExploited, publicExploit: !!r.publicExploit, published: r.published || null,\n  oldChangeReason: r.oldChangeReason || null,\n  products: (r.matchedInventory || []).map(m => ({ product: m.product, internetFacing: !!m.internetFacing, evidence: m.evidence }))\n}));\nconst hasNew = capped.some(r => !r.previouslyNotified);\n\n// Yalnizca GERCEKTEN raporlanan yeni kayitlar bildirildi olarak isaretlenir (ust sinir disinda kalanlar sonraki kosuda yeni kalir)\nif (isScheduled) for (const r of capped) if (!r.previouslyNotified) sd.notifyLog[r.cveId] = now;\nif (isScheduled) for (const r of overflow) sd.notifyLog[r.cveId] = now;\n\nconst queueStats = {\n  matchedTotal: stats.stackMatched ?? all.length,\n  candidates: candidates.length,\n  suppressedByWindow: suppressed,\n  oldFiltered,\n  cappedOut,\n  listedOnly: overflow.length,\n  newCount: capped.filter(r => !r.previouslyNotified).length,\n  repeatCount: capped.filter(r => r.previouslyNotified).length,\n  maxAnalysis: MAX_ANALYSIS\n};\nconst sourceErrors = stats.sourceErrors || [];\n\n// LLM sema metni: kapali bolumler icin alan istenmez (token tasarrufu)\n// NOT: CS541 Agent'in system prompt'u ayni alan tanimlarini kullanir; birini degistirirseniz digerini de guncelleyin.\nconst fields = [\n  '\"ozet\": \"1-2 cümle: zafiyet nedir, hangi bileşeni etkiler ve neden önemli.\"',\n  '\"saldiriVektoru\": \"Erişim yolu (ağ/yerel), kimlik doğrulama gereksinimi, kullanıcı etkileşimi; CVSS vektörünü sade dille açıkla.\"',\n  '\"somuru\": \"Savunma amaçlı sızma testi değerlendirmesi. Her biri ayrı satırda (\\\\n ile) ve şu etiketlerle başlayan 6 satır yaz: Kanıt seviyesi: (CISA KEV ile aktif istismar | public exploit | doğrulanmamış PoC adayı | yalnızca teorik) ve dayanağı. Ön koşullar: istismar için gereken yapılandırma/sürüm/yetki. Erişim yolu: saldırganın ulaşması gereken arayüz veya servis. Etkilenip etkilenmediğini doğrulama: yıkıcı olmayan kontrol (sürüm, banner, yapılandırma, paket sorgusu). Pentest notu: referanslarda geçen tarama şablonu/modül veya güvenli test yaklaşımı; yoksa «kaynakta yok». Envantere etkisi: etkilenen varlığın internete açıklığı ve kritikliğine göre somut risk. Exploit kodu, payload veya saldırı isteği YAZMA.\"',\n  '\"iocTespit\": \"Hangi log kaynağında (SOC ortamındaki adlarla) neye bakılmalı: istismar denemesi göstergeleri, başarılı istismar sonrası izler. Açıklamada somut gösterge yoksa bunu belirt.\"',\n  '\"mitigasyon\": \"Düzeltilmiş sürüm veride varsa onu yaz; yoksa «düzeltilmiş sürüm kaynakta yok, vendor duyurusunu kontrol edin» yaz. Ardından geçici çözüm ve telafi edici kontrol.\"'\n];\nif (settings.includeMitre) fields.push('\"mitre\": \"Olası MITRE ATT&CK tekniği adı ve ID (ör. «Exploit Public-Facing Application T1190»). Emin değilsen en olası olanı ver ve «olası» de.\"');\nif (settings.includeDetectionQueries) fields.push(\n  '\"splAciklama\": \"Şu etiketlerden biriyle başla: [Tür: istismar denemesi], [Tür: istismar sonrası iz] veya [Tür: savunmasız varlık]. Sonra 1-2 cümle: sorgu neyi, hangi kaynakta, hangi mantıkla tespit ediyor.\"',\n  '\"spl\": \"Tek amaçlı, kısa (en fazla 15 satır), çalıştırılabilir Splunk SPL. Yalnızca SOC ortamındaki index/sourcetype adlarını kullan; listede yoksa <kaynak_adi> yer tutucusu yaz. append, join ve alt arama kullanma. IP aralığı, kullanıcı adı veya kurum adı uydurma. Açıklama somut bir istek/parametre/dosya yolu vermiyorsa istismar denemesi sorgusu uydurma, savunmasız varlık (sürüm/varlık) sorgusu yaz.\"',\n  '\"sigmaAciklama\": \"splAciklama ile aynı tür etiketiyle başla, sonra 1-2 cümle: kuralın amacı ve hedef log kaynağı.\"',\n  '\"sigma\": \"Geçerli Sigma YAML: title, status: experimental, description, references (en az NVD CVE linki), logsource (yalnızca standart Sigma taksonomisi: category ör. webserver, proxy, firewall, process_creation, file_event; product ör. windows, linux), detection ve condition, falsepositives, level (KEV veya CVSS>=9 ise high, aksi halde medium). WARN, ERROR, cluster gibi genel kelimelerle seçim yapma; somut gösterge yoksa en dar kuralı yaz ve falsepositives içinde belirt.\"'\n);\nconst schemaText = '{' + fields.join(', ') + '}';\n\nconst socEnv = settings.socEnv || {};\nconst socEnvText = Object.keys(socEnv).length\n  ? Object.entries(socEnv).map(([k, v]) => '- ' + k + ': ' + v).join('\\n')\n  : '- (tanımlı değil: her kaynak için <kaynak_adi> yer tutucusu kullan)';\nconst common = { _settings: settings, _scheduled: isScheduled, _queueStats: queueStats, _sourceErrors: sourceErrors, _socEnvText: socEnvText, _overflow: overflow };\n\n// Gonderim kurali: en az bir YENI kayit yoksa rapor gonderilmez (kaynak hatasi varsa uyari raporu gider)\nif (!capped.length || (isScheduled && !hasNew)) {\n  return [{ json: { _empty: true, _reason: !capped.length ? 'eslesme yok' : 'yeni bulgu yok', ...common } }];\n}\nreturn capped.map(r => {\n  const c = sd.analysisCache[r.cveId + '|' + (r.lastModified || '')];\n  return { json: { ...r, ...common, _schemaText: schemaText, _cachedAnalysis: c ? c.a : null } };\n});\n"
+      },
+      "id": "ddc053e4-e565-41c3-b1e3-97783541ce9e",
+      "name": "Prepare Analysis Queue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        4528
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "8964b21a-daca-4d28-b903-ddbfddd1855c",
+      "name": "Loop Analysis",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3888,
+        4528
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sen kıdemli bir zafiyet analisti, sızma testi uzmanı ve detection engineer'sın. Sana TEK bir CVE'nin zenginleştirilmiş verisi veriliyor. Görevin YALNIZCA aşağıdaki şemaya birebir uyan geçerli bir JSON döndürmek.\n\n## CVE verisi\n- ID: {{ $json.cveId }} | yayın: {{ ($json.published || '').slice(0, 10) }}\n- CVSS: {{ $json.cvssScore }} ({{ $json.cvssSeverity }}, v{{ $json.cvssVersion || '?' }}) | vektör: {{ $json.cvssVector }}\n- CWE: {{ ($json.cwe || []).join(', ') || 'yok' }}\n- EPSS: {{ $json.epss ?? 'yok' }}\n- CISA KEV: {{ $json.knownExploited ? ('EVET, eklenme ' + $json.kevDateAdded + ', son tarih ' + ($json.kevDueDate || '-') + ', ransomware: ' + $json.ransomware + ', gerekli aksiyon: ' + ($json.kevRequiredAction || '-')) : 'hayır' }}\n- Public exploit sinyali (Exploit-DB / VulnCheck): {{ $json.publicExploit ? ('var: ' + ($json.exploitTitles || []).join(' | ')) : 'yok' }}\n- Doğrulanmamış GitHub PoC adayı: {{ $json.pocCount || 0 }} depo{{ ($json.pocRepos || []).length ? ' (' + $json.pocRepos.map(p => p.name).join(', ') + ')' : '' }}\n- Tehdit istihbaratı kaydı: {{ ($json.intelTitles || []).length ? $json.intelTitles.join(' | ') : 'yok' }}\n- Etkilenen envanter: {{ ($json.matchedInventory || []).map(m => m.product + (m.internetFacing ? ' [internete açık]' : ' [iç ağ]') + (m.criticality ? ', kritiklik ' + m.criticality : '') + (m.dataClassification ? ', veri ' + m.dataClassification : '')).join('; ') }}\n- Etkilenen sürüm aralıkları (NVD): {{ ($json.matchedInventory || []).flatMap(m => (m.versions || []).map(v => m.product + ': ' + v)).join('; ') || 'kaynakta yok' }}\n- Eşleşme kanıtı: {{ $json.matchEvidence === 'cpe' ? 'NVD CPE' : 'anahtar kelime (doğrulanmadı)' }}\n- Açıklama: {{ $json.description }}\n- Referanslar: {{ ($json.vendorRefs || []).slice(0, 5).join(' , ') || 'yok' }}\n\n## SOC ortamı (SPL ve Sigma'da bu adları kullan)\n{{ $json._socEnvText }}\n\n## İstenen JSON (anahtarlar birebir, değerler Türkçe)\n{{ $json._schemaText }}\n\n## Kurallar\n1. Yalnızca yukarıdaki veriyi kullan. Veride olmayan sürüm, yama, endpoint, parametre, IP, dosya yolu veya log alanı uydurma. Bir bilgi yoksa \"kaynakta yok\" yaz.\n2. Kanıt seviyesini veriye göre belirle: KEV varsa aktif istismar, public exploit sinyali varsa public exploit, yalnızca GitHub deposu varsa doğrulanmamış PoC, hiçbiri yoksa yalnızca teorik.\n3. Bu rapor savunma ekibine gider. Exploit kodu, payload, saldırı isteği veya istismar adımlarını komut düzeyinde yazma; yalnızca koşulları ve yıkıcı olmayan doğrulamayı anlat.\n4. Türkçe karakterleri (ç, ğ, ı, ö, ş, ü) doğru kullan. Bu kuralları çıktıda tekrar etme veya onlardan söz etme.\n5. Çıktı yalnızca JSON olsun: markdown, kod çiti veya açıklama yok. SPL ve Sigma içindeki satır sonlarını \\n olarak kaçır."
+      },
+      "id": "fac27c9b-0c3e-4fb9-a248-ae6091b9b0d9",
+      "name": "Analysis LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        4112,
+        4560
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LLM JSON ciktisini ayristir (veya onbellekteki analizi kullan); akil-yurutme/prompt echo'sunu ASLA ozet olarak kullanma\nconst rec = $('Loop Analysis').first().json;\nif (rec._empty) return [{ json: { _empty: true } }];\n\nlet a = {};\nlet fromCache = false;\nif (rec._cachedAnalysis) {\n  a = rec._cachedAnalysis;\n  fromCache = true;\n} else {\n  let raw = ($json.text || $json.output || '').toString().trim();\n  raw = raw.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();   // reasoning bloklarini at\n  raw = raw.replace(/```(?:json)?/gi, '').trim();               // markdown citlerini at\n  try { a = JSON.parse(raw); }\n  catch (e) {\n    const m = raw.match(/\\{[\\s\\S]*\\}/);\n    try { a = m ? JSON.parse(m[0]) : {}; } catch (_) { a = {}; }\n  }\n}\n\n// Bir alan, deger yerine talimat/prompt/akil-yurutme metni iceriyorsa temiz fallback kullan\nfunction clean(v, fb){\n  let s = (v == null ? '' : String(v)).trim();\n  if (!s) return fb;\n  // Kural metnine atif yapan cumleleri (or. 'burada surum numarasi uydurulmamistir') cikar\n  s = s.split(/(?<=[.!?])\\s+/).filter(x => !/uydur(ul|ma|mad|mu)|(yukar[ıi]daki|verilen|belirtilen)\\s+(kural|talimat)|kural\\s*\\d|(talimat|kural)\\S*\\s*(gere[gğ]i|uyar[ıi]nca)/i.test(x)).join(' ').trim();\n  if (!s) return fb;\n  const leak = /(output\\s+json|keys?\\s+(exactly|as\\s+given)|cannot\\s+fabricate|can'?t\\s+fabricate|we\\s+need\\s+to|the\\s+instruction|must\\s+use|only\\s+given\\s+data|json\\s+d[ıi][sş][ıi]nda|```|the\\s+system)/i;\n  if (leak.test(s)) return fb;\n  if (/^\\s*(\\{|\\[\\s*[\"{\\[])/.test(s)) return fb;   // JSON/dizi parcasi sizmasi\n  return s;\n}\n\nconst FB_OZET = 'Otomatik analiz uretilemedi; ayrintilar icin ilgili CVE/NVD kaydina bakiniz.';\nconst analysis = {\n  ozet: clean(a.ozet || a.summary, FB_OZET),\n  saldiriVektoru: clean(a.saldiriVektoru || a.attackVector, '-'),\n  somuru: (String(a.somuru || a.exploit || a.exploitScenario || '').split(/\\n+/).map(l => clean(l, '')).filter(Boolean).join('\\n')) || 'Teknik sömürü verisi sınırlı.',\n  iocTespit: clean(a.iocTespit || a.tespit || a.detection, 'Tespit onerisi uretilemedi.'),\n  mitigasyon: clean(a.mitigasyon || a.mitigation, '-'),\n  mitre: clean(a.mitre || a.mitreAttack, '-'),\n  spl: a.spl || a.splunk || '',\n  splAciklama: clean(a.splAciklama || a.splExplanation, ''),\n  sigma: a.sigma || '',\n  sigmaAciklama: clean(a.sigmaAciklama || a.sigmaExplanation, '')\n};\n\n// Uretilen sorgulari temel yapi kontrolunden gecir; gecmeyen rapora uyariyla girer\nconst sg = String(analysis.sigma || '');\nif (sg) {\n  const miss = ['title', 'logsource', 'detection', 'condition', 'level'].filter(k => !new RegExp('^\\\\s*' + k + '\\\\s*:', 'm').test(sg));\n  if (miss.length || /\\t/.test(sg)) analysis.sigmaUyari = 'Sigma kuralı temel yapı kontrolünden geçmedi' + (miss.length ? ' (eksik: ' + miss.join(', ') + ')' : ' (sekme karakteri)') + '; kullanmadan önce gözden geçirin.';\n}\nconst sp = String(analysis.spl || '');\nif (sp) {\n  const lines = sp.split('\\n').length;\n  if (sp.length > 3000 || lines > 25) analysis.splUyari = 'SPL beklenenden uzun (' + lines + ' satır); gözden geçirin.';\n  else if (/\\|\\s*(append|join)\\b/i.test(sp)) analysis.splUyari = 'SPL append/join içeriyor; performans için gözden geçirin.';\n  else if (!/index\\s*=|<kaynak_adi>|\\|\\s*(tstats|inputlookup)/i.test(sp)) analysis.splUyari = 'SPL index belirtmiyor; ortamınıza göre ekleyin.';\n}\n\n// Basarili analizi onbellege yaz (yalnizca zamanlanmis kosuda; manuel kosu state'e dokunmaz)\nif (!fromCache && rec._scheduled && analysis.ozet !== FB_OZET) {\n  const sd = $getWorkflowStaticData('global');\n  sd.analysisCache = sd.analysisCache || {};\n  sd.analysisCache[rec.cveId + '|' + (rec.lastModified || '')] = { a: analysis, at: Date.now() };\n}\n\nconst { _cachedAnalysis, _schemaText, ...base } = rec;\nreturn [{ json: { ...base, analysis, analysisFromCache: fromCache, previouslyNotified: rec.previouslyNotified || false, firstNotifiedAt: rec.firstNotifiedAt || null } }];\n"
+      },
+      "id": "7c0ea332-df9e-4a9f-be3d-94237f48d884",
+      "name": "Collect Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4480,
+        4752
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "reports",
+        "options": {}
+      },
+      "id": "ea9c7695-08be-4e55-87bd-c395bd60f4a1",
+      "name": "Aggregate Analyses",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        4176,
+        4256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Yonetici ozeti LLM'i icin kompakt girdi hazirla (sayilar RAPORA GIREN kayitlardan)\nconst reports = ($('Aggregate Analyses').first().json.reports || []).filter(r => r && !r._empty && r.cveId);\nconst ps = $('Priority Scoring').first().json;\nconst stats = ps.stats || {};\nlet qs = {};\ntry { qs = $('Prepare Analysis Queue').first().json._queueStats || {}; } catch (e) {}\nconst M = reports.length;\nconst cnt = p => reports.filter(r => r.priority === p).length;\nconst ifc = reports.filter(r => (r.matchedInventory || []).some(m => m.internetFacing)).length;\nconst kevc = reports.filter(r => r.knownExploited || r.vulncheckKev).length;\nconst order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };\nconst top = reports.slice().sort((a, b) => (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.cvssScore ?? 0) - (a.cvssScore ?? 0))\n  .slice(0, 5)\n  .map(r => r.cveId + ' (CVSS ' + (r.cvssScore ?? '?') + ', ' + (r.matchedInventory || []).map(m => m.product).join('/') + (r.knownExploited ? ', KEV' : '') + ')')\n  .join('; ');\nreturn [{ json: { summary: {\n  windowHours: stats.windowHours ?? '?',\n  nvdCves: stats.nvdCves ?? '?', matchedN: qs.matchedTotal ?? stats.stackMatched ?? '?', M,\n  newCount: qs.newCount ?? M,\n  criticalCount: cnt('CRITICAL'), highCount: cnt('HIGH'), mediumCount: cnt('MEDIUM'),\n  internetFacingCount: ifc, kevCount: kevc, topList: top || '(yok)',\n  sourceErrors: (stats.sourceErrors || []).join(' | ') || 'yok'\n}}}];\n"
+      },
+      "id": "71b4fbe9-0754-4106-9f15-b2b4947b8bd7",
+      "name": "Prepare Exec Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4464,
+        4256
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sen kidemli bir zafiyet istihbarat yoneticisisin (CISO ofisi). Asagidaki ozet veriden 5-6 cumlelik bir YONETICI OZETI yaz. Teknik jargon minimum; is etkisi, maruziyet (internet-facing), aktif istismar/KEV ve onceliklendirme vurgulansin. Somut sayilar kullan; sure ifadesini veride yazdigi gibi (saat) kullan. Kaynak hatasi varsa raporun eksik olabilecegini belirt. SADECE ozet metni dondur; baslik, madde, markdown veya talimat tekrari YOK.\n\nVeri:\n- Taranan CVE (son {{ $json.summary.windowHours }} saat): {{ $json.summary.nvdCves }}\n- Envanterle eslesen: {{ $json.summary.matchedN }} | Detayli rapor: {{ $json.summary.M }} | Bu kosuda yeni: {{ $json.summary.newCount }}\n- Rapordaki oncelik dagilimi: {{ $json.summary.criticalCount }} kritik / {{ $json.summary.highCount }} yuksek / {{ $json.summary.mediumCount }} orta\n- Internet-facing etkilenen: {{ $json.summary.internetFacingCount }}\n- Aktif istismar (KEV): {{ $json.summary.kevCount }}\n- En kritik bulgular: {{ $json.summary.topList }}\n- Kaynak hatalari: {{ $json.summary.sourceErrors }}"
+      },
+      "id": "d9723d58-52d9-4f47-a55c-db7bed6fc227",
+      "name": "Exec Summary LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        4688,
+        4256
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tek konsolide, e-posta-guvenli HTML rapor (inline CSS, tablo tabanli)\nconst reports = ($('Aggregate Analyses').first().json.reports || []).filter(r => r && !r._empty && r.cveId);\nconst ps = $('Priority Scoring').first().json;\nconst stats = ps.stats || {};\nlet qs = {};\nlet overflow = [];\ntry { const pq = $('Prepare Analysis Queue').first().json; qs = pq._queueStats || {}; overflow = pq._overflow || []; } catch (e) {}\nconst O = overflow.length;\nconst matchedN = qs.matchedTotal ?? stats.stackMatched ?? (ps.inventoryMatched || []).length;\nconst wh = stats.windowHours ?? 36;\nconst srcErr = stats.sourceErrors || [];\nconst srcWarn = stats.sourceWarnings || [];\nlet RS = { includeDetectionQueries: true, includeMitre: true };\ntry { RS = { ...RS, ...((reports[0] && reports[0]._settings) || {}) }; } catch (e) {}\nconst M = reports.length;\n\nconst sd = $getWorkflowStaticData('global');\nconst prev = sd.lastReport || null;\nconst delta = prev && typeof prev.reportsGenerated === 'number' ? (M - prev.reportsGenerated) : null;\nconst deltaTxt = delta == null ? 'ilk kosu' : (delta >= 0 ? '+' + delta : '' + delta) + ' (onceki: ' + prev.reportsGenerated + ')';\n\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };\nreports.sort((a, b) => (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.cvssScore ?? 0) - (a.cvssScore ?? 0));\nconst crit = reports.filter(r => r.priority === 'CRITICAL');\nconst internetFacing = reports.filter(r => (r.matchedInventory || []).some(m => m.internetFacing));\n\n// ---- palet (ornek sablondan) ----\nconst C = { navy: '#001C30', navyMed: '#176B87', orange: '#FF6B00', orangeLt: '#FFD3B0', bg: '#F8F9FA', border: '#DEE2E6', white: '#FFFFFF' };\nconst sev = { CRITICAL: '#FF6B6B', HIGH: '#FF8B94', MEDIUM: '#FFD3B0', LOW: '#A8E6CF' };\nconst topPriority = crit.length ? 'CRITICAL' : (reports.some(r => r.priority === 'HIGH') ? 'HIGH' : (reports.length ? 'MEDIUM' : 'LOW'));\n\nconst invStr = r => (r.matchedInventory || [])\n  .map(m => esc(m.product) + (m.owner ? ' (' + esc(m.owner) + ')' : '') + (m.internetFacing ? ' <b style=\"color:' + C.orange + '\">[internet-facing]</b>' : ''))\n  .join(', ') || '-';\n\n// ---- kart sarmalayici ----\nconst card = (title, inner) =>\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:' + C.white + ';border-radius:12px;border-top:4px solid ' + C.orange + ';box-shadow:0 4px 6px rgba(0,0,0,0.05);margin:0 0 22px 0\">' +\n  '<tr><td style=\"padding:22px 24px\">' +\n  (title ? '<h3 style=\"margin:0 0 14px 0;color:' + C.navy + ';font-size:17px\">' + title + '</h3>' : '') + inner +\n  '</td></tr></table>';\n\n// ---- metrik satiri ----\nconst metric = (label, value, hl) =>\n  '<tr><td style=\"padding:12px 0;border-bottom:1px solid ' + C.border + ';color:' + C.navy + '\">' + label + '</td>' +\n  '<td align=\"right\" style=\"padding:12px 0;border-bottom:1px solid ' + C.border + ';font-weight:bold;color:' + (hl ? C.orange : C.navyMed) + '\">' + value + '</td></tr>';\n\nconst metricsCard = card('Temel Metrikler',\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">' +\n  metric('Taranan CVE (son ' + wh + ' saat)', (stats.nvdCves ?? '?') + (stats.nvdTruncated ? ' / ' + stats.nvdTotalResults + ' (eksik)' : ''), !!stats.nvdTruncated) +\n  metric('CISA KEV katalog', (stats.kevTotal ?? '?')) +\n  metric('Envanter eşleşmesi', matchedN) +\n  metric('Detaylı rapor üretilen', M) +\n  (O ? metric('Analizsiz listelenen (üst sınır dışı)', O) : '') +\n  metric('Bu koşuda yeni', (qs.newCount ?? M), (qs.newCount ?? 0) > 0) +\n  metric('İnternete açık etkilenen', internetFacing.length, internetFacing.length > 0) +\n  '</table>');\n\n// ---- kritiklik skalasi ----\nconst segFlex = { LOW: [2,1,1,1], MEDIUM: [1,2,1,1], HIGH: [1,1,2,1], CRITICAL: [1,1,1,3] }[topPriority];\nconst scale =\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:18px 0\"><tr>' +\n  ['#A8E6CF', '#FFD3B0', '#FF8B94', '#FF6B6B'].map((c, idx) =>\n    '<td height=\"12\" style=\"background:' + c + ';' +\n    (idx === 0 ? 'border-radius:6px 0 0 6px;' : idx === 3 ? 'border-radius:0 6px 6px 0;' : '') +\n    'width:' + (segFlex[idx] * 20) + '%' +\n    (['LOW','MEDIUM','HIGH','CRITICAL'][idx] === topPriority ? ';border:2px solid ' + C.navy : '') + '\"></td>').join('') +\n  '</tr></table>';\nconst critCard = card('Kritiklik Durumu',\n  '<p style=\"margin:0 0 6px 0;color:' + C.navyMed + '\">Önceliklendirme sonucu organizasyonel etki:</p>' + scale +\n  '<p style=\"margin:6px 0\"><strong>Seviye: <span style=\"color:' + C.orange + '\">' + topPriority + '</span></strong></p>' +\n  '<p style=\"margin:6px 0;color:' + C.navy + '\">' + (crit.length ? (crit.length + ' kritik bulgu envanterinizi etkiliyor; internet-facing varlıklara öncelik verin.') : 'Kritik öncelikli bulgu yok; yüksek/orta öncelikliler izlemede.') + '</p>');\n\n// ---- yonetici ozeti (LLM) ----\nlet execSummary = '';\ntry { execSummary = ($('Exec Summary LLM').first().json.text || '').toString().trim(); } catch (e) {}\nexecSummary = execSummary.replace(/[*_\\u0060#]/g, '');\nif (!execSummary) {\n  execSummary = 'Son ' + wh + ' saatte ' + (stats.nvdCves ?? '?') + ' CVE tarandi; ' + matchedN + ' tanesi envanterle eslesti, ' + M +\n    ' tanesi icin detayli analiz uretildi. ' + crit.length + ' kritik oncelikli bulgu mevcut. ' +\n    'Internet-facing varliklara ve aktif istismar edilen zafiyetlere oncelik verilmelidir.';\n}\n\n// ---- bulgular tablosu ----\nconst sevColor = { CRITICAL: C.orange, HIGH: '#e67e22', MEDIUM: C.navyMed, LOW: '#7f8c8d' };\nconst th = (t, r) => '<th align=\"left\" style=\"padding:11px 10px;background:' + C.navyMed + ';color:#fff;font-size:13px' + (r === 'l' ? ';border-radius:6px 0 0 0' : r === 'r' ? ';border-radius:0 6px 0 0' : '') + '\">' + t + '</th>';\nconst findingRows = reports.slice(0, 50).map(r => {\n  const env = (r.matchedInventory || []).some(m => m.internetFacing) ? 'İnternete Açık' : 'İç Ortam';\n  const prod = [...new Set((r.matchedInventory || []).map(m => m.product))].map(esc).join(', ') || '-';\n  const bc = esc(r.businessCriticality || '-');\n  return '<tr>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee;font-weight:bold\">' + esc(r.cveId) + (r.previouslyNotified ? ' <span style=\"color:#999;font-weight:normal;font-size:11px\">↺</span>' : '') + '</td>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee\">' + (r.cvssScore != null ? r.cvssScore : '—') + '</td>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee\">' + (r.epss != null ? (r.epss * 100).toFixed(1) + '%' : '-') + '</td>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee\">' + (env === 'İnternete Açık' ? '<b style=\"color:' + C.orange + '\">' + env + '</b>' : env) + '</td>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee\">' + prod + '</td>' +\n    '<td style=\"padding:9px 10px;border-bottom:1px solid #eee;color:' + (sevColor[r.priority] || C.navyMed) + ';font-weight:bold\">' + esc(r.priority) + '</td>' +\n    '</tr>';\n}).join('');\nconst findingsTable =\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:13px;margin-top:6px\">' +\n  '<tr>' + th('CVE', 'l') + th('CVSS') + th('EPSS') + th('Ortam') + th('Ürün') + th('Kritiklik', 'r') + '</tr>' +\n  (findingRows || '<tr><td colspan=\"6\" style=\"padding:12px\">Envanterle eşleşen bulgu yok.</td></tr>') +\n  '</table>';\n\nconst findingsCard = card('Yönetici Özeti ve Bulgular',\n  '<p style=\"margin:0 0 6px 0;line-height:1.6;color:' + C.navy + '\">' + esc(execSummary) + '</p>' +\n  (reports.some(r => r.previouslyNotified) ? '<p style=\"margin:8px 0 0 0;font-size:12px;color:#888\">↺ işaretli bulgular son 4 saat içinde daha önce bildirildi. 4 saatten eski bildirimler rapora dahil edilmez.</p>' : '') +\n  '<p style=\"margin:10px 0 4px 0;color:' + C.navyMed + ';font-size:13px\">Sayı karşılaştırması: envanter eşleşmesi <b>' + matchedN + '</b> · detaylı rapor <b>' + M + '</b>' +\n  (qs.suppressedByWindow ? ' · ' + qs.suppressedByWindow + ' CVE 4 saatten önce bildirildiği için tekrar edilmedi' : '') +\n  (qs.oldFiltered ? ' · ' + qs.oldFiltered + ' eski CVE anlamlı değişiklik olmadığı için atlandı' : '') +\n  (qs.cappedOut ? ' · <span style=\"color:#c0392b\">' + qs.cappedOut + ' CVE üst sınır (' + qs.maxAnalysis + ') nedeniyle bu raporda yok, sonraki koşuda gelir</span>' : '') +\n  ' · ' + deltaTxt + '</p>' +\n  findingsTable);\n\n// ---- Tespit / Inceleme bolumu (SPL + Sigma), ac/kapa ayariyla ----\nconst codeBox = (label, content) =>\n  '<div style=\"margin:6px 0\"><div style=\"font-size:12px;font-weight:bold;color:' + C.navyMed + '\">' + label + '</div>' +\n  '<pre style=\"margin:3px 0;padding:10px 12px;background:#0d1b2a;color:#e0e6ed;border-radius:6px;font-family:Consolas,Monaco,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;overflow-x:auto\">' + content + '</pre></div>';\nconst detectionBlock = r => {\n  const a = r.analysis || {};\n  const spl = (a.spl || '').toString().trim();\n  const sigma = (a.sigma || '').toString().trim();\n  if (!spl && !sigma) return '';\n  const splExp = (a.splAciklama || '').toString().trim();\n  const sigExp = (a.sigmaAciklama || '').toString().trim();\n  const note = (t) => t ? '<p style=\"margin:4px 0;font-size:12px;color:#555;line-height:1.5\">' + esc(t) + '</p>' : '';\n  const warn = (t) => t ? '<p style=\"margin:2px 0 6px 0;font-size:11px;color:#c0392b\">⚠ ' + esc(t) + '</p>' : '';\n  return '<div style=\"margin:10px 0;padding:12px 14px;background:#f4f7fa;border:1px solid ' + C.border + ';border-radius:8px\">' +\n    '<div style=\"font-weight:bold;color:' + C.navy + ';margin-bottom:4px\">🔎 Tespit / İnceleme</div>' +\n    '<p style=\"margin:2px 0 8px 0;font-size:11px;color:#888\">Aşağıdaki sorgular otomatik üretildi ve Report Settings içindeki SOC ortamı adlarını kullanır; çalıştırmadan önce alan adlarını doğrulayın.</p>' +\n    (spl ? note(splExp) + codeBox('Splunk SPL', esc(spl)) + warn(a.splUyari) : '') +\n    (sigma ? note(sigExp) + codeBox('Sigma', esc(sigma)) + warn(a.sigmaUyari) : '') +\n    '</div>';\n};\n\n// ---- Zafiyet referans linkleri ----\nconst refsBlock = r => {\n  const cid = encodeURIComponent(r.cveId);\n  const links = [\n    { label: 'NVD', url: 'https://nvd.nist.gov/vuln/detail/' + cid },\n    { label: 'MITRE CVE.org', url: 'https://www.cve.org/CVERecord?id=' + cid }\n  ];\n  for (const u of (r.vendorRefs || []).slice(0, 5)) {\n    let host = u;\n    try { host = new URL(u).hostname.replace(/^www\\./, ''); } catch (e) {}\n    links.push({ label: host, url: u });\n  }\n  return '<p style=\"margin:6px 0;font-size:12px;color:#555\"><b style=\"color:' + C.navyMed + '\">Referanslar:</b> ' +\n    links.map(l => '<a href=\"' + esc(l.url) + '\" style=\"color:' + C.navyMed + '\">' + esc(l.label) + '</a>').join(' · ') + '</p>';\n};\n\n// ---- CVE basina detayli teknik bolum ----\nconst detailBlock = r => {\n  const a = r.analysis || {};\n  const mi = r.matchedInventory || [];\n  // Yayin tarihi 30 gunden eski ama bu NVD penceresinde guncellenmis -> 'guncellendi (eski CVE)'\n  let updatedOld = false, pubStr = '';\n  try {\n    if (r.published) {\n      pubStr = ('' + r.published).slice(0, 10);\n      const pubMs = Date.parse(r.published);\n      if (!isNaN(pubMs) && (Date.now() - pubMs) > 30 * 24 * 3600 * 1000) updatedOld = true;\n    }\n  } catch (e) {}\n  const products = mi.map(m => m.product);\n  const assetsStr = mi.map(m => esc(m.product) + (m.owner ? ' (' + esc(m.owner) + ')' : '')).join(', ') || '-';\n  const watchlist = [...new Set(products)].map(esc).join(', ') || '-';\n  const ifx = mi.some(m => m.internetFacing);\n  const dataClass = (r.dataClassifications || []).join(', ') || '-';\n  const cpeStr = (r.cpeProducts || []).length ? (r.cpeProducts || []).map(esc).join(', ') : '-';\n  const verStr = mi.flatMap(m => (m.versions || []).map(v => esc(m.product) + ': ' + esc(v))).join('<br>');\n  const hasPocLinks = (r.pocRepos || []).length > 0;\n  const hasPocCount = (r.pocCount || 0) > 0;\n  const istismar = r.knownExploited\n    ? ('Aktif istismar (CISA KEV)' + (r.ransomware ? ' · ransomware' : ''))\n    : r.vulncheckKev ? 'İstismar kanıtı (VulnCheck KEV)'\n    : r.publicExploit ? 'Public exploit sinyali var (Exploit-DB / VulnCheck XDB)'\n    : (hasPocLinks || hasPocCount) ? 'Doğrulanmamış GitHub PoC adayı var (aşağıda)'\n    : (r.zdiAdvisory ? 'ZDI advisory var, bilinen istismar yok'\n      : r.intelBrief ? ('Tehdit istihbaratı kaydı var (' + esc((r.intelSources || []).join(', ')) + '), bilinen istismar yok')\n      : 'Bilinen istismar yok');\n  const pocLinks = (r.pocRepos || []).map(p => '<a href=\"' + esc(p.url) + '\" style=\"color:' + C.navyMed + '\">' + esc(p.name) + '</a>' + (p.stars != null ? ' (' + p.stars + ' yıldız)' : '')).join('<br>');\n  const pocs = (r.pocRepos || []).length\n    ? (r.pocCount || 0) + ' GitHub deposu' + (r.pocTopStars ? ' (en çok ' + r.pocTopStars + ' yıldız)' : '') + ':<br>' + pocLinks\n    : ((r.pocCount || 0) > 0 ? (r.pocCount + ' GitHub deposu bulundu (link sınırı)') : 'bulunamadı');\n\n  // veri tablosu satiri yardimcisi\n  const row = (label, val) =>\n    '<tr><td style=\"padding:7px 10px;border-bottom:1px solid ' + C.border + ';color:' + C.navyMed + ';font-weight:bold;width:38%;vertical-align:top\">' + label + '</td>' +\n    '<td style=\"padding:7px 10px;border-bottom:1px solid ' + C.border + ';vertical-align:top\">' + val + '</td></tr>';\n\n  const dataTable =\n    '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border:1px solid ' + C.border + ';border-radius:6px;margin:10px 0;font-size:13px\">' +\n    row('Etkilenen Watchlist Ürünü', watchlist) +\n    row('Sorumlu Ekip', [...new Set(mi.map(m => m.owner).filter(Boolean))].map(esc).join(', ') || '-') +\n    row('Etkilenen Varlık Sayısı', String(mi.length)) +\n    row('Etkilenen Varlıklar', assetsStr) +\n    row('Internet Facing', ifx ? '<b style=\"color:' + C.orange + '\">EVET</b>' : 'Hayır') +\n    row('Business Criticality', esc(r.businessCriticality || '-') + (dataClass !== '-' ? ' · Veri: ' + esc(dataClass) : '')) +\n    row('Etkilenen Sistem/Sürüm', verStr || cpeStr) +\n    row('CPE Doğrulama', r.matchEvidence === 'cpe'\n      ? '<span style=\"color:#27ae60\">NVD CPE eşleşmesi var</span> <span style=\"color:#888;font-size:12px\">(ürün düzeyi; kurulu sürümünüz doğrulanmadı)</span>'\n      : (r.matchEvidence === 'keyword'\n        ? '<span style=\"color:#c87f0a\">NVD CPE yok — açıklamada anahtar kelime eşleşmesi (doğrulanmadı)</span>'\n        : '<span style=\"color:#999\">CPE doğrulanamadı</span>')) +\n    row('Yayın Tarihi', pubStr || '-') +\n  row('CWE', (r.cwe || []).length ? esc((r.cwe || []).join(', ')) : '-') +\n    (RS.includeMitre ? row('MITRE ATT&CK', esc(a.mitre || '-')) : '') +\n    row('Saldırı Vektörü', esc(a.saldiriVektoru || '-') + (r.cvssVector ? '<br><span style=\"color:#888;font-size:12px\">' + esc(r.cvssVector) + '</span>' : '')) +\n    row('CVSS', (r.cvssScore != null ? r.cvssScore : 'veri yok') + ' (' + esc(r.cvssSeverity || '-') + ')' + (r.cvssVersion ? ' · CVSS v' + esc(r.cvssVersion) : '')) +\n    row('EPSS Puanı', r.epss != null ? (r.epss * 100).toFixed(2) + '%' : '-') +\n    row('İstismar Durumu', esc(istismar)) +\n    row('IOC / Tespit', esc(a.iocTespit || '-')) +\n    row('Mitigasyon', esc(a.mitigasyon || '-')) +\n    '</table>';\n\n  return '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#fff;border:1px solid ' + C.border + ';border-left:4px solid ' + (sev[r.priority] || C.navyMed) + ';border-radius:8px;margin:0 0 14px 0\">' +\n    '<tr><td style=\"padding:16px 20px\">' +\n    '<table role=\"presentation\" width=\"100%\"><tr>' +\n      '<td style=\"font-size:16px;font-weight:bold;color:' + C.navy + '\">' + esc(r.cveId) +\n        (r.previouslyNotified ? ' <span style=\"background:#eef1f4;color:#777;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:normal\">↺ daha önce bildirildi</span>' : '') +\n        (updatedOld ? ' <span style=\"background:#fff4e6;color:#c87f0a;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:normal\">güncellendi (eski CVE · ' + esc(pubStr) + (r.oldChangeReason ? ' · ' + esc(r.oldChangeReason) : '') + ')</span>' : '') + '</td>' +\n      '<td align=\"right\"><span style=\"background:' + (sev[r.priority] || C.navyMed) + ';color:' + C.navy + ';padding:3px 10px;border-radius:20px;font-size:12px;font-weight:bold\">' + esc(r.priority) + '</span></td>' +\n    '</tr></table>' +\n    '<p style=\"margin:8px 0;line-height:1.55\"><b style=\"color:' + C.navyMed + '\">Özet:</b> ' + esc(a.ozet) + '</p>' +\n    dataTable +\n    '<p style=\"margin:8px 0;line-height:1.55\"><b style=\"color:' + C.navyMed + '\">Sömürü (Pentest / ZY-SZ):</b><br>' + esc(a.somuru).replace(/\\n/g, '<br>') + '</p>' +\n    (RS.includeDetectionQueries ? detectionBlock(r) : '') +\n    refsBlock(r) +\n    '<p style=\"margin:6px 0;font-size:12px;color:#555\"><b style=\"color:' + C.navyMed + '\">GitHub PoC adayları:</b> ' + pocs +\n    ((r.pocRepos || []).length ? ' <span style=\"color:#c0392b;font-size:11px\">(doğrulanmamış; sahte/zararlı PoC olabilir, yalnızca izole ortamda inceleyin)</span>' : '') + '</p>' +\n    '</td></tr></table>';\n};\n\nconst srcCard = (srcErr.length || srcWarn.length)\n  ? card('⚠️ Kaynak Durumu',\n      (srcErr.length ? '<p style=\"margin:0 0 6px 0;color:#c0392b\"><b>Bazı ana kaynaklar alınamadı; bu rapor eksik olabilir:</b></p><ul style=\"margin:0 0 8px 18px;padding:0\">' + srcErr.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>' : '') +\n      (srcWarn.length ? '<p style=\"margin:0 0 6px 0;color:#888;font-size:12px\">Uyarılar:</p><ul style=\"margin:0 0 0 18px;padding:0;font-size:12px;color:#888\">' + srcWarn.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>' : ''))\n  : '';\n\nconst header =\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 26px 0\"><tr>' +\n  '<td><h1 style=\"margin:0;color:' + C.navy + ';font-size:26px\">Envanterdeki Varlıklara Yönelik CVE Analizi</h1>' +\n  '<p style=\"margin:4px 0 0 0;color:' + C.navyMed + '\">Zafiyet İstihbarat Raporu · ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC</p></td>' +\n  '</tr></table>';\n\n// ---- LLM analizi yapilmayan yeni eslesmeler (ust sinir disi) ----\nconst ovTh = s => '<th align=\"left\" style=\"padding:6px 8px;border-bottom:2px solid ' + C.border + ';font-size:12px;color:' + C.navyMed + '\">' + s + '</th>';\nconst ovTd = s => '<td valign=\"top\" style=\"border-bottom:1px solid ' + C.border + '\">' + s + '</td>';\nconst overflowCard = O ? card('Diğer Yeni Eşleşmeler (' + O + ' CVE) — LLM analizi yapılmadı',\n  '<p style=\"margin:0 0 10px 0;font-size:12px;color:#666\">Analiz üst sınırını (' + (qs.maxAnalysis ?? '?') + ') aşan, envanterle ilk kez eşleşen CVE\\'ler. Ayrıntı için CVE\\'yi CS541 Agent\\'a sorabilirsiniz.</p>' +\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"6\" cellspacing=\"0\" style=\"font-size:12px\"><tr>' + ovTh('CVE') + ovTh('Öncelik') + ovTh('CVSS') + ovTh('EPSS') + ovTh('Varlık') + ovTh('Sinyal') + '</tr>' +\n  overflow.map(o => '<tr>' +\n    ovTd('<a href=\"https://nvd.nist.gov/vuln/detail/' + encodeURIComponent(o.cveId) + '\" style=\"color:' + C.navyMed + '\">' + esc(o.cveId) + '</a>' + (o.oldChangeReason ? '<br><span style=\"color:#c87f0a;font-size:11px\">' + esc(o.oldChangeReason) + '</span>' : '')) +\n    ovTd('<b style=\"color:' + ({ CRITICAL: '#c0392b', HIGH: '#d35400', MEDIUM: '#b7950b' }[o.priority] || '#555') + '\">' + esc(o.priority || '-') + '</b>') +\n    ovTd(o.cvssScore != null ? esc(o.cvssScore) : '-') +\n    ovTd(o.epss != null ? (o.epss * 100).toFixed(1) + '%' : '-') +\n    ovTd((o.products || []).map(p => esc(p.product) + (p.internetFacing ? ' <b style=\"color:' + C.orange + '\">[internet]</b>' : '') + (p.evidence !== 'cpe' ? ' <span style=\"color:#999\">(doğrulanmadı)</span>' : '')).join(', ') || '-') +\n    ovTd([o.knownExploited ? 'KEV' : '', o.publicExploit ? 'exploit' : ''].filter(Boolean).join(', ') || '-') +\n  '</tr>').join('') + '</table>') : '';\n\nconst twoCol =\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>' +\n  '<td width=\"49%\" valign=\"top\">' + metricsCard + '</td><td width=\"2%\"></td>' +\n  '<td width=\"49%\" valign=\"top\">' + critCard + '</td></tr></table>';\n\nconst html =\n  '<div style=\"background:' + C.bg + ';padding:28px;font-family:Segoe UI,Roboto,Arial,sans-serif;color:' + C.navy + '\">' +\n  '<div style=\"max-width:900px;margin:0 auto\">' +\n  header + srcCard + twoCol + findingsCard +\n  card('Detaylı Teknik Analiz (' + M + ' CVE) — ZY/SZ + DE/SOC',\n    (reports.length ? reports.map(detailBlock).join('') : '<p>Envanterle eşleşen CVE bulunamadı.</p>')) +\n  overflowCard +\n  '<p style=\"color:#aaa;font-size:12px;text-align:center;margin-top:20px\">Otomatik üretildi · Sömürü ve tespit bölümleri yalnızca toplanan veriye dayanır.</p>' +\n  '</div></div>';\n\nconst subject = ({ CRITICAL: '🔴', HIGH: '🟠', MEDIUM: '🟡', LOW: '🟢' }[topPriority]) + (srcErr.length ? ' ⚠️' : '') + ' Zafiyet Raporu — ' + crit.length + ' kritik / ' + M + ' detaylı' + (O ? ' + ' + O + ' listelenen' : '') + ' CVE (' + new Date().toISOString().slice(0, 10) + ')';\nsd.lastReport = { reportsGenerated: M, matched: matchedN, criticalCount: crit.length, at: new Date().toISOString() };\nreturn [{ json: { subject, html, reportsGenerated: M, matched: matchedN } }];"
+      },
+      "id": "b386446a-9419-423c-9468-60138b95ebb1",
+      "name": "Compose Consolidated Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5040,
+        4256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Discord/Telegram: yonetici ozeti + bulgu tablosu (deterministik, echo yok)\nconst reports = ($('Aggregate Analyses').first().json.reports || []).filter(r => r && !r._empty && r.cveId);\nconst ps = $('Priority Scoring').first().json;\nconst stats = ps.stats || {};\nlet qs = {};\ntry { qs = $('Prepare Analysis Queue').first().json._queueStats || {}; } catch (e) {}\nconst matchedN = qs.matchedTotal ?? stats.stackMatched ?? (ps.inventoryMatched || []).length;\nconst srcErr = stats.sourceErrors || [];\nconst M = reports.length;\nconst order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };\nreports.sort((a, b) => (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.cvssScore ?? 0) - (a.cvssScore ?? 0));\n\nlet exec = '';\ntry { exec = ($('Exec Summary LLM').first().json.text || '').toString().trim().replace(/[*_\\u0060#]/g, ''); } catch (e) {}\n\nlet t = '🔴 **ZAFİYET İSTİHBARAT RAPORU** — ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC\\n\\n';\nif (exec) t += exec + '\\n\\n';\nconst cnt = p => reports.filter(r => r.priority === p).length;\nif (srcErr.length) t += '⚠️ Kaynak hatası, rapor eksik olabilir: ' + srcErr.join(' | ') + '\\n\\n';\nt += '📊 ' + (stats.nvdCves ?? '?') + ' CVE tarandı (son ' + (stats.windowHours ?? '?') + ' saat) · KEV ' + (stats.kevTotal ?? '?') +\n     ' · ' + cnt('CRITICAL') + 'C/' + cnt('HIGH') + 'H/' + cnt('MEDIUM') + 'M' +\n     ' · Eşleşme ' + matchedN + ' · Rapor ' + M + ' (yeni ' + (qs.newCount ?? M) + ')\\n\\n';\n\nif (reports.length) {\n  t += '**Bulgular** (CVE · CVSS · EPSS · Ortam · Ürün · Kritiklik):\\n';\n  for (const r of reports.slice(0, 15)) {\n    const env = (r.matchedInventory || []).some(m => m.internetFacing) ? 'İnternete Açık' : 'İç Ortam';\n    const prod = [...new Set((r.matchedInventory || []).map(m => m.product))].join('/') || '-';\n    const epss = r.epss != null ? (r.epss * 100).toFixed(0) + '%' : '-';\n    t += '• ' + r.cveId + (r.previouslyNotified ? ' ↺' : '') + ' · ' + (r.cvssScore ?? '?') + ' · ' + epss + ' · ' + env + ' · ' + prod + ' · **' + r.priority + '**\\n';\n  }\n  if (reports.length > 15) t += '… +' + (reports.length - 15) + ' bulgu daha (e-postada)\\n';\n} else {\n  t += 'Envanterle eşleşen bulgu yok.\\n';\n}\nt += '\\nTüm teknik detay (saldırı vektörü, IOC/tespit, mitigasyon, PoC) e-posta raporundadır.';\nreturn [{ json: { text: t } }];"
+      },
+      "id": "279560c5-6f1c-4eec-958b-7253579b0b51",
+      "name": "Compose Short Briefing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5264,
+        4288
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Report Settings').first().json.data.emailFrom }}",
+        "toEmail": "={{ $('Report Settings').first().json.data.emailTo }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "95d699ff-78b8-479b-bb7b-3d60f61ff641",
+      "name": "Email - Vuln Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5264,
+        4096
+      ],
+      "webhookId": "5dc44538-7d75-4133-882e-1c10111321c0",
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "resource": "channelMessage",
+        "teamId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_TEAM_ID"
+        },
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_CHANNEL_ID"
+        },
+        "contentType": "html",
+        "message": "={{ ($json.text || \"\").replace(/\\n/g, \"<br>\") }}",
+        "options": {}
+      },
+      "id": "b8eeb5aa-1c6e-45cc-a3f8-36e4866796ea",
+      "name": "Teams - Critical Alert",
+      "type": "n8n-nodes-base.microsoftTeams",
+      "typeVersion": 2,
+      "position": [
+        5488,
+        4096
+      ],
+      "webhookId": "839830f4-06cd-41b6-bb56-d8916c714696",
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram icin: markdown entity'lerini temizle (parse hatasi onler) + 4096 limiti icin parcala\nconst LIMIT = 4000;\nlet text = ($input.first().json.text || '').trim();\n\n// LLM ciktisi Discord markdown — Telegram'in Markdown parser'i dengesiz entity'lerde\n// \"can't parse entities\" hatasi verir. Linkleri duz metne cevir, kalan isaretleri kaldir.\ntext = text\n  .replace(/\\[([^\\]]*)\\]\\(([^)]*)\\)/g, '$1 ($2)')   // [metin](url) -> metin (url)\n  .replace(/\\u0060\\u0060\\u0060[a-z]*\\n?/gi, '')      // kod blogu citleri (backtick x3)\n  .replace(/[\\u0060*_~]/g, '')                       // kalan entity karakterleri\n  .replace(/^#{1,6}\\s*/gm, '');                      // basliklari duzlestir\n\nconst chunks = [];\nlet buf = '';\nfor (const line of text.split('\\n')) {\n  if ((buf + '\\n' + line).length > LIMIT) {\n    if (buf) chunks.push(buf);\n    buf = line.slice(0, LIMIT);\n  } else {\n    buf = buf ? buf + '\\n' + line : line;\n  }\n}\nif (buf) chunks.push(buf);\nif (!chunks.length) chunks.push('(bos brifing)');\nreturn chunks.map((c, i) => ({ json: { chunk: c, part: i + 1, totalParts: chunks.length } }));"
+      },
+      "id": "9f7fa35d-2a8c-473b-aa9a-77c545e60d94",
+      "name": "Telegram Chunker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5488,
+        4288
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Report Settings').first().json.data.telegramChatId }}",
+        "text": "={{ $json.chunk }}",
+        "additionalFields": {}
+      },
+      "id": "6f4af061-23d0-4894-9b50-b6fa02772827",
+      "name": "Telegram - Critical Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5712,
+        4288
+      ],
+      "webhookId": "5bb9ff4a-b7c3-48f1-80c6-efdb99901416",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calistirma gecmisi (son 50)\nconst stats = $('Priority Scoring').first().json.stats || {};\nlet reportsGenerated = null;\ntry { reportsGenerated = $('Compose Consolidated Report').first().json.reportsGenerated; } catch (e) {}\nlet reason = null;\ntry { reason = $('Prepare Analysis Queue').first().json._reason || null; } catch (e) {}\nconst status = (stats.sourceErrors || []).length ? 'completed_with_source_errors' : (reportsGenerated == null ? 'no_report' : 'completed');\nconst record = { ...stats, reportsGenerated, executionId: $execution.id, workflow: 'Vuln Intel Suite', status, reason };\nconst sd = $getWorkflowStaticData('global');\nsd.runHistory = sd.runHistory || [];\nsd.runHistory.push(record);\nif (sd.runHistory.length > 50) sd.runHistory = sd.runHistory.slice(-50);\nreturn [{ json: record }];"
+      },
+      "id": "f52b51f8-0abe-4599-a50a-4bf24384e8e6",
+      "name": "Execution Logger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5488,
+        4480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🛡️ C541 Vuln Intel Suite (CVE)\n**Akış 1 – saatlik rapor:** NVD Window → NVD API + CISA KEV + Feed Registry (RSS) → korelasyon ve envanter eşleşmesi (NVD CPE; CPE yoksa doğrulanmamış anahtar kelime) → EPSS + OSV / GitHub / PoC / VulnCheck → öncelik → yeni bulgu varsa CVE başına LLM analizi (72 sa önbellek) → tek HTML rapor (e-posta) + Telegram özeti + appendix_cache.\n**Akış 2 – CS541:** Tek bir CVE'yi webhook veya sohbet paneliyle açıklar (aşağıdaki CS541 notu).\n**Hibrit rapor:** Biçim ve sayılar kodla üretilir; LLM yalnızca CVE başına analiz metnini ve yönetici özetini yazar.\n**İlk kurulum:** soldaki 🚀 Başlarken notu · Ayrıntılı kılavuz: README.md ve docs/ENVANTER_VE_KAYNAKLAR.md",
+        "height": 230,
+        "width": 2824,
+        "color": 7
+      },
+      "id": "ae500cc6-3f8e-4e38-8285-d38c0f409fe9",
+      "name": "Sticky - Header",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        3872
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 📥 Kaynaklar\n**CVE DB:** NVD API 2.0. `NVD Window`: zamanlanmış koşuda son başarılı çekimden 2 saat öncesinden (en fazla 36 sa), ilk/manuel koşuda 36 saat. Hız sınırı için `NVD API Pull`'a `apiKey` header'ı eklenebilir.\n**KEV:** CISA kataloğu.\n**RSS:** `Feed Registry` (yukarıdaki 📡 notu).\n**Zenginleştirme:** EPSS, OSV, GitHub, PoC araması, VulnCheck.",
+        "height": 1520,
+        "width": 316,
+        "color": 5
+      },
+      "id": "4561c419-17dc-4f72-9603-83a4a9f1c8e9",
+      "name": "Sticky - Sources",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        592,
+        3840
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 📝 Rapor mimarisi (hibrit)\n**Prepare Analysis Queue:** envanterle eşleşen CVE'leri 4 saatlik bildirim penceresinden geçirir, yenileri öne alır (koşu başına en fazla 25; kalanlar sonraki koşuda).\n**Has Findings?:** yeni bulgu (veya NVD/KEV kaynak hatası) yoksa rapor gönderilmez, yalnızca Execution Logger çalışır.\n**Loop Analysis → Use Cached Analysis? → Analysis LLM:** katı JSON; başarılı analiz 72 saat önbellekte.\n**Compose Consolidated Report:** tek HTML e-posta · **Compose Short Briefing:** Telegram özeti · **Cache Appendix:** appendix_cache tablosu. Cache Appendix ve Teams düğümleri varsayılan olarak kapalı.\nKalıcı durum yalnızca zamanlanmış (aktif) koşularda güncellenir.",
+        "height": 260,
+        "width": 640,
+        "color": 4
+      },
+      "id": "0c4d00d3-3d21-4d86-b063-85477b0d07bc",
+      "name": "Sticky - Report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4400,
+        3930
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 🎯 Öncelik matrisi (envanter eşleşmesi şartıyla)\n**CRITICAL:** CISA KEV / VulnCheck KEV · public exploit + EPSS ≥ 0.70 · CVSS ≥ 9 + internete açık (yalnızca NVD CPE ile doğrulanmış eşleşmede; anahtar kelime eşleşmesi en fazla HIGH)\n**HIGH:** EPSS ≥ 0.50 · public exploit (KEV yok) · vendor patch · scanner plugin · kritik varlık + internete açık\n**MEDIUM:** ürün envanterde, sinyal zayıf (doğrulanmamış GitHub PoC adayı burada not edilir)\n**LOW:** düşük sinyal",
+        "height": 165,
+        "width": 900,
+        "color": 6
+      },
+      "id": "748bc122-bc06-41af-a60d-341007408f88",
+      "name": "Sticky - Priority",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2176,
+        4400
+      ]
+    },
+    {
+      "parameters": {
+        "path": "cs541",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "id": "4f3a59f0-e4ce-4b68-b354-081dcc922f4e",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        5472
+      ],
+      "webhookId": "0545edd9-e0da-4557-a47b-93b76cdc6935"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1c5c0f16-c6ce-4cc6-b094-c3f93940ef4d",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        5664
+      ],
+      "webhookId": "3a186b72-90f2-40eb-8e64-fb7d7d981d07"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nlet raw =\n  item.cveId ?? item.cve ??\n  (item.query && (item.query.cve || item.query.cveId)) ??\n  (item.body && (item.body.cve || item.body.cveId)) ??\n  item.chatInput ?? '';\n\nraw = String(raw).trim().toUpperCase();\nconst match = raw.match(/CVE-\\d{4}-\\d{4,}/);\nif (!match) {\n  throw new Error('Gecerli bir CVE ID bulunamadi: \"' + raw + '\". Beklenen format: CVE-YYYY-NNNN');\n}\n// Flow 1 handoff'undan veya webhook query'sinden gelen envanter baglami (varsa)\nconst q = item.query || {};\nconst ifRaw = item.internetFacing ?? q.internetFacing ?? null;\n// Disaridan gelen baglam LLM istemine ve e-postaya girer: uzunluk ve deger kumesi sinirlanir\nconst str = (v, n) => v == null ? null : String(v).replace(/[\\r\\n\\t]+/g, ' ').slice(0, n);\nconst pr = String(item.priority ?? q.priority ?? '').toUpperCase();\nconst ctx = {\n  internetFacing: (ifRaw === true || ifRaw === 'true') ? true : (ifRaw === false || ifRaw === 'false') ? false : null,\n  products: str(item.products ?? q.products, 200),\n  owner: str(item.owner ?? q.owner, 80),\n  priority: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(pr) ? pr : null\n};\nreturn [{ json: { cveId: match[0], ...ctx } }];"
+      },
+      "id": "cf715306-df56-41b4-bb23-b827b0ca791f",
+      "name": "Input Validator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        5568
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/repositories",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $('Input Validator').first().json.cveId }}"
+            },
+            {
+              "name": "sort",
+              "value": "stars"
+            },
+            {
+              "name": "per_page",
+              "value": "5"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-cs541"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a7680ab1-b02c-4c94-8373-42a80da5b5c7",
+      "name": "Fetch PoC Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        976,
+        5568
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "1373f9fb-d366-4f1a-a8b5-82cfe68f991e",
+      "name": "Fetch CISA KEV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        5568
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://api.first.org/data/v1/epss",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "cve",
+              "value": "={{ $('Input Validator').first().json.cveId }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "f9b014e2-ae2e-48b1-ac86-21480a01b4fa",
+      "name": "Fetch EPSS Score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1424,
+        5568
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "cveId",
+              "value": "={{ $('Input Validator').first().json.cveId }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e1761ef3-c870-40b1-ab51-95e24adc17af",
+      "name": "Fetch CVE Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1648,
+        5568
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// All 4 fetchers have run sequentially before this node.\nconst cveId = $('Input Validator').first().json.cveId;\n\nlet nvd = {};\ntry {\n  const raw = $('Fetch CVE Data').first().json;\n  const v = raw?.vulnerabilities?.[0]?.cve;\n  if (v) {\n    const m = v.metrics || {};\n    const pick = (arr) => (arr && arr.length) ? (arr.find(x => x.type === 'Primary') || arr[0]) : null; // NVD Primary puani oncelikli\n    const me31 = pick(m.cvssMetricV31), me30 = pick(m.cvssMetricV30), me40 = pick(m.cvssMetricV40), me2 = pick(m.cvssMetricV2);\n    let _s=null,_sev=null,_vec=null,_ver=null;\n    for (const cand of [\n      me31 && { d: me31.cvssData, sev: me31.cvssData?.baseSeverity, ver:'3.1' },\n      me30 && { d: me30.cvssData, sev: me30.cvssData?.baseSeverity, ver:'3.0' },\n      me40 && { d: me40.cvssData, sev: me40.cvssData?.baseSeverity, ver:'4.0' },\n      me2  && { d: me2.cvssData,  sev: me2.baseSeverity, ver:'2.0' }\n    ]) { if (cand && cand.d && cand.d.baseScore != null) { _s=cand.d.baseScore; _sev=(cand.sev||'').toUpperCase()||null; _vec=cand.d.vectorString||null; _ver=cand.ver; break; } }\n    nvd = {\n      description: (v.descriptions || []).find(d => d.lang === 'en')?.value || '',\n      published: v.published || '',\n      cvssScore: _s,\n      cvssSeverity: _sev,\n      cvssVector: _vec,\n      cvssVersion: _ver,\n      cwe: (v.weaknesses || [])\n        .flatMap(w => (w.description || []).map(d => d.value))\n        .filter(x => x && x !== 'NVD-CWE-noinfo'),\n      vendorRefs: (v.references || []).map(rf => rf.url).filter(Boolean).slice(0, 6)\n    };\n  } else {\n    nvd = { note: 'NVD kaydi bulunamadi veya yanit bos' };\n  }\n} catch (e) { nvd = { error: String(e) }; }\n\nlet kev = { listed: false };\ntry {\n  const cat = $('Fetch CISA KEV').first().json?.vulnerabilities || [];\n  const hit = cat.find(x => x.cveID === cveId);\n  if (hit) {\n    kev = {\n      listed: true,\n      vulnerabilityName: hit.vulnerabilityName,\n      dateAdded: hit.dateAdded,\n      dueDate: hit.dueDate,\n      ransomware: hit.knownRansomwareCampaignUse,\n      requiredAction: hit.requiredAction\n    };\n  }\n} catch (e) { kev = { listed: false, error: String(e) }; }\n\nlet epss = {};\ntry {\n  const d = $('Fetch EPSS Score').first().json?.data?.[0];\n  if (d) {\n    epss = { score: parseFloat(d.epss), percentile: parseFloat(d.percentile) };\n  } else {\n    epss = { note: 'EPSS skoru bulunamadi' };\n  }\n} catch (e) { epss = { error: String(e) }; }\n\nlet poc = { found: false, count: 0, repos: [] };\ntry {\n  const gh = $('Fetch PoC Check').first().json;\n  // Dogrulanmamis PoC adaylari: fork olmayan ve adinda CVE kimligi gecen depolar\n  const items = (gh?.items || []).filter(r => !r.fork && (r.full_name || '').toUpperCase().includes(cveId));\n  poc = {\n    found: items.length > 0,\n    count: items.length,\n    searchTotal: gh?.total_count ?? 0,\n    repos: items.slice(0, 5).map(r => ({\n      name: r.full_name, url: r.html_url,\n      stars: r.stargazers_count, description: r.description\n    }))\n  };\n} catch (e) { poc = { found: false, error: String(e) }; }\n\nconst iv = $('Input Validator').first().json;\nconst inventory = {\n  internetFacing: iv.internetFacing ?? null,\n  products: iv.products ?? null,\n  owner: iv.owner ?? null,\n  priority: iv.priority ?? null\n};\n\nreturn [{ json: { cveId, nvd, kev, epss, poc, inventory } }];"
+      },
+      "id": "a941d736-8b04-4396-acdb-9508436a2ebc",
+      "name": "Extract CVE Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        5568
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.cveId }} icin zenginlestirilmis CVE verisi:\n{{ JSON.stringify($json, null, 2) }}",
+        "options": {
+          "systemMessage": "Sen kıdemli bir zafiyet analisti, sızma testi uzmanı ve detection engineer'sın. Sana TEK bir CVE'nin zenginleştirilmiş verisi (NVD, CISA KEV, FIRST EPSS, GitHub PoC, envanter) JSON olarak veriliyor. YALNIZCA şu anahtarları içeren geçerli bir JSON döndür (Prepare Analysis Queue'daki şemayla aynı tutun):\n- ozet: 1-2 cümle: zafiyet nedir, hangi bileşeni etkiler, neden önemli.\n- saldiriVektoru: erişim yolu, kimlik doğrulama, kullanıcı etkileşimi; CVSS vektörünü sade dille açıkla.\n- somuru: savunma amaçlı sızma testi değerlendirmesi; her biri ayrı satırda (\\n) şu etiketlerle 6 satır: \"Kanıt seviyesi:\", \"Ön koşullar:\", \"Erişim yolu:\", \"Etkilenip etkilenmediğini doğrulama:\" (yıkıcı olmayan kontrol), \"Pentest notu:\", \"Envantere etkisi:\".\n- iocTespit: hangi log kaynağında neye bakılmalı; somut gösterge yoksa belirt.\n- mitigasyon: düzeltilmiş sürüm veride varsa yaz, yoksa \"düzeltilmiş sürüm kaynakta yok, vendor duyurusunu kontrol edin\"; sonra geçici çözüm ve telafi edici kontrol.\n- mitre: olası MITRE ATT&CK tekniği adı ve ID.\n- splAciklama ve sigmaAciklama: [Tür: istismar denemesi], [Tür: istismar sonrası iz] veya [Tür: savunmasız varlık] etiketiyle başla, sonra 1-2 cümle.\n- spl: tek amaçlı, en fazla 15 satır Splunk SPL; append/join yok; index adları bilinmiyorsa <kaynak_adi> yer tutucusu; somut gösterge yoksa savunmasız varlık sorgusu.\n- sigma: geçerli Sigma YAML (title, status: experimental, description, references, standart logsource taksonomisi, detection + condition, falsepositives, level: KEV veya CVSS>=9 ise high, değilse medium).\nKurallar: Yalnızca verilen veriyi kullan; sürüm, yama, endpoint, parametre, IP veya dosya yolu uydurma, bilinmeyene \"kaynakta yok\" de. Exploit kodu, payload veya saldırı isteği yazma. Türkçe karakterleri doğru kullan. Bu kuralları çıktıda tekrar etme. JSON dışında metin yok; SPL ve Sigma'daki satır sonlarını \\n olarak kaçır."
+        }
+      },
+      "id": "40d5153e-af4e-4752-ade2-47790c5dcac5",
+      "name": "CS541 Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2096,
+        5568
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-oss:120b",
+        "options": {}
+      },
+      "id": "132aadbe-9588-4dfe-b90f-054e1c0df1a6",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2096,
+        5792
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "11abefee-dc7d-4116-89f0-8494caa27379",
+              "leftValue": "={{ $('Webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "efd8a5fb-65bb-4c20-ad7a-321b6e50c67b",
+      "name": "Route Webhook Only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2448,
+        5472
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { cveId: $('Extract CVE Details').first().json.cveId, summary: $json.output, enrichment: $('Extract CVE Details').first().json } }}",
+        "options": {}
+      },
+      "id": "56d5fd97-c091-4dbe-93db-35a1fe609bc8",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2672,
+        5472
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Extract CVE Details').first().json;\n\n// Agent JSON analizini ayristir\nlet raw = ($json.output || $json.text || '').toString().trim();\nraw = raw.replace(/^[\\s\\S]*?\\u0060\\u0060\\u0060(?:json)?/i, '').replace(/\\u0060\\u0060\\u0060[\\s\\S]*$/i, '').trim();\nlet a = {};\ntry { a = JSON.parse(raw); } catch (e) { const m = raw.match(/\\{[\\s\\S]*\\}/); try { a = m ? JSON.parse(m[0]) : {}; } catch (_) { a = {}; } }\nconst analysis = {\n  ozet: a.ozet || a.summary || (raw ? raw.slice(0, 220) : 'Analiz uretilemedi'),\n  saldiriVektoru: a.saldiriVektoru || a.attackVector || '-',\n  somuru: a.somuru || a.exploit || 'Teknik somuru verisi sinirli.',\n  iocTespit: a.iocTespit || a.tespit || a.detection || 'Tespit onerisi uretilemedi.',\n  mitigasyon: a.mitigasyon || a.mitigation || '-',\n  mitre: a.mitre || '-', spl: a.spl || '', sigma: a.sigma || '', splAciklama: a.splAciklama || '', sigmaAciklama: a.sigmaAciklama || ''\n};\n\nconst C = { navy: '#001C30', navyMed: '#176B87', orange: '#FF6B00', orangeLt: '#FFD3B0', bg: '#F8F9FA', border: '#DEE2E6' };\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst nvd = d.nvd || {};\nconst cvss = nvd.cvssScore != null ? nvd.cvssScore : '?';\nconst sevName = nvd.cvssSeverity || '-';\nconst sevColor = { CRITICAL: '#FF6B6B', HIGH: '#FF8B94', MEDIUM: '#FFD3B0', LOW: '#A8E6CF' }[(sevName || '').toUpperCase()] || C.navyMed;\nconst epssTxt = (d.epss && d.epss.score != null) ? (d.epss.score * 100).toFixed(2) + '%' : '-';\nconst kevTxt = d.kev && d.kev.listed ? 'EVET - ' + d.kev.dateAdded + (d.kev.ransomware && d.kev.ransomware !== 'Unknown' ? ' (ransomware: ' + d.kev.ransomware + ')' : '') : 'Hayir';\nconst inv = d.inventory || {};\nconst invStr = inv.products ? esc(inv.products) + (inv.owner ? ' (' + esc(inv.owner) + ')' : '') + (inv.internetFacing ? ' <b style=\"color:' + C.orange + '\">[internet-facing]</b>' : '') : '-';\nconst istismar = (d.kev && d.kev.listed)\n  ? 'Aktif istismar (CISA KEV)'\n  : ((d.poc && d.poc.found && (d.poc.repos || []).length) ? 'Doğrulanmamış GitHub PoC adayı (aşağıda)'\n    : ((d.poc && d.poc.count > 0) ? 'Doğrulanmamış GitHub PoC adayı (' + d.poc.count + ' depo)' : 'Bilinen istismar yok'));\nconst pocList = d.poc && d.poc.found\n  ? (d.poc.count || 0) + ' GitHub deposu:<br>' + (d.poc.repos || []).map(r => '<a href=\"' + esc(r.url) + '\" style=\"color:' + C.navyMed + '\">' + esc(r.name) + '</a> (' + (r.stars || 0) + ' yıldız)').join('<br>')\n  : 'bulunamadı';\n\nconst row = (label, val) =>\n  '<tr><td style=\"padding:7px 10px;border-bottom:1px solid ' + C.border + ';color:' + C.navyMed + ';font-weight:bold;width:38%;vertical-align:top\">' + label + '</td>' +\n  '<td style=\"padding:7px 10px;border-bottom:1px solid ' + C.border + ';vertical-align:top\">' + val + '</td></tr>';\n\nconst dataTable =\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border:1px solid ' + C.border + ';border-radius:6px;margin:10px 0;font-size:13px\">' +\n  row('Etkilenen Envanter', invStr) +\n  (inv.owner ? row('Sorumlu Ekip', esc(inv.owner)) : '') +\n  row('Internet Facing', inv.internetFacing ? '<b style=\"color:' + C.orange + '\">EVET</b>' : 'Hayır') +\n  row('CWE', (nvd.cwe || []).length ? esc((nvd.cwe || []).join(', ')) : '-') +\n  (analysis.mitre && analysis.mitre !== '-' ? row('MITRE ATT&CK', esc(analysis.mitre)) : '') +\n  row('Saldırı Vektörü', esc(analysis.saldiriVektoru) + (nvd.cvssVector ? '<br><span style=\"color:#888;font-size:12px\">' + esc(nvd.cvssVector) + '</span>' : '')) +\n  row('CVSS', (nvd.cvssScore != null ? nvd.cvssScore : 'veri yok') + ' (' + esc(sevName) + ')' + (nvd.cvssVersion ? ' · CVSS v' + esc(nvd.cvssVersion) : '')) +\n  row('EPSS Puanı', epssTxt) +\n  row('İstismar Durumu', esc(istismar)) +\n  row('IOC / Tespit', esc(analysis.iocTespit)) +\n  row('Mitigasyon', esc(analysis.mitigasyon)) +\n  '</table>';\n\nconst codeBox = (label, content) =>\n  '<div style=\"margin:6px 0\"><div style=\"font-size:12px;font-weight:bold;color:' + C.navyMed + '\">' + label + '</div>' +\n  '<pre style=\"margin:3px 0;padding:10px 12px;background:#0d1b2a;color:#e0e6ed;border-radius:6px;font-family:Consolas,Monaco,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word\">' + content + '</pre></div>';\nconst enote = (t) => t ? '<p style=\"margin:4px 0;font-size:12px;color:#555;line-height:1.5\">' + esc(t) + '</p>' : '';\nconst detection = (analysis.spl || analysis.sigma)\n  ? '<div style=\"margin:10px 0;padding:12px 14px;background:#f4f7fa;border:1px solid ' + C.border + ';border-radius:8px\">' +\n    '<div style=\"font-weight:bold;color:' + C.navy + ';margin-bottom:4px\">🔎 Tespit / İnceleme</div>' +\n    '<p style=\"margin:2px 0 8px 0;font-size:11px;color:#888\">Sorgular otomatik üretildi; ortamınıza uyarlayın.</p>' +\n    (analysis.spl ? enote(analysis.splAciklama) + codeBox('Splunk SPL', esc(analysis.spl)) : '') +\n    (analysis.sigma ? enote(analysis.sigmaAciklama) + codeBox('Sigma', esc(analysis.sigma)) : '') + '</div>'\n  : '';\n\nconst cid = encodeURIComponent(d.cveId);\nconst refLinks = [\n  { label: 'NVD', url: 'https://nvd.nist.gov/vuln/detail/' + cid },\n  { label: 'MITRE CVE.org', url: 'https://www.cve.org/CVERecord?id=' + cid }\n];\nfor (const u of ((nvd.vendorRefs) || []).slice(0, 5)) {\n  let host = u;\n  try { host = new URL(u).hostname.replace(/^www\\./, ''); } catch (e) {}\n  refLinks.push({ label: host, url: u });\n}\nconst refsLine = '<p style=\"margin:6px 0;font-size:12px;color:#555\"><b style=\"color:' + C.navyMed + '\">Referanslar:</b> ' +\n  refLinks.map(l => '<a href=\"' + esc(l.url) + '\" style=\"color:' + C.navyMed + '\">' + esc(l.label) + '</a>').join(' · ') + '</p>';\n\nconst subject = '[CVE Brief] ' + d.cveId + (d.kev && d.kev.listed ? ' - CISA KEV' : '') + (nvd.cvssScore != null ? ' - CVSS ' + nvd.cvssScore : '');\n\nconst html =\n  '<div style=\"background:' + C.bg + ';padding:24px;font-family:Segoe UI,Roboto,Arial,sans-serif;color:' + C.navy + '\">' +\n  '<div style=\"max-width:820px;margin:0 auto\">' +\n  '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#fff;border-radius:12px;border-top:4px solid ' + C.orange + ';box-shadow:0 4px 6px rgba(0,0,0,0.05)\">' +\n  '<tr><td style=\"padding:22px 24px\">' +\n  '<table role=\"presentation\" width=\"100%\"><tr>' +\n    '<td style=\"font-size:20px;font-weight:bold;color:' + C.navy + '\">' + esc(d.cveId) + '</td>' +\n    '<td align=\"right\"><span style=\"background:' + sevColor + ';color:' + C.navy + ';padding:4px 12px;border-radius:20px;font-size:12px;font-weight:bold\">' + esc(sevName) + '</span></td>' +\n  '</tr></table>' +\n  '<p style=\"margin:10px 0;line-height:1.55\"><b style=\"color:' + C.navyMed + '\">Özet:</b> ' + esc(analysis.ozet) + '</p>' +\n  dataTable +\n  '<p style=\"margin:8px 0;line-height:1.55\"><b style=\"color:' + C.navyMed + '\">Sömürü (Pentest / ZY-SZ):</b><br>' + esc(analysis.somuru).replace(/\\n/g, '<br>') + '</p>' +\n  detection +\n  refsLine +\n  '<p style=\"margin:6px 0;font-size:12px;color:#555\"><b style=\"color:' + C.navyMed + '\">GitHub PoC adayları:</b> ' + pocList +\n  (d.poc && d.poc.found ? ' <span style=\"color:#c0392b;font-size:11px\">(doğrulanmamış; sahte/zararlı PoC olabilir, yalnızca izole ortamda inceleyin)</span>' : '') + '</p>' +\n  '</td></tr></table>' +\n  '<p style=\"color:#aaa;font-size:12px;text-align:center;margin-top:16px\">Otomatik üretildi · Tek CVE sorgu yanıtı (CS541).</p>' +\n  '</div></div>';\n\nconst summary = analysis.ozet;\nreturn [{ json: { subject, html, summary, analysis, ...d } }];"
+      },
+      "id": "e806ec43-ee85-4d6a-aabf-0a45b6205d48",
+      "name": "Format Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        5664
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "cs541@example.com",
+        "toEmail": "soc-team@example.com",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c2a5e2d1-ccd7-4337-a90d-4f17fa23d1b5",
+      "name": "Email - CVE Brief",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2672,
+        5664
+      ],
+      "webhookId": "b3c7e7d3-0643-4305-8928-d1c46c782d24",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "### 🔎 CS541\n**Tetikleyiciler:** GET webhook `/webhook/cs541?cve=CVE-XXXX-YYYY` (Header Auth zorunlu; header adı ve değeri Webhook credential'ında) veya n8n sohbet paneli.\n**Akış:** CVE doğrula → GitHub PoC adayı ara → CISA KEV → EPSS → NVD → birleştir → `CS541 Agent` (model: `Ollama Chat Model`) analiz.\n**Çıkışlar:** Webhook çağrısında JSON yanıt + e-posta (`Email - CVE Brief` → From/To); sohbette yalnızca yanıt.\nİsteğe bağlı bağlam: `internetFacing`, `products`, `owner`, `priority` query parametreleri.",
+        "height": 200,
+        "width": 748,
+        "color": 4
+      },
+      "id": "bd69ac02-e9e1-4925-971b-a7a7c9df52dd",
+      "name": "Sticky - CS541",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        5760
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "f0548555-8a6a-4b4c-ab42-b2b2b873ed44",
+      "name": "Schedule Trigger (Every 1h)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -64,
+        4656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cache_key",
+              "keyValue": "cve_inventory"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "cache_key": "cve_inventory",
+            "title": "Envanterdeki Varlıklara Yönelik CVE Analizi",
+            "subject": "={{ $json.subject }}",
+            "html": "={{ $json.html }}",
+            "reports_generated": "={{ $json.reportsGenerated }}",
+            "matched": "={{ $json.matched }}",
+            "generated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "cache_key"
+          ],
+          "schema": [
+            {
+              "id": "cache_key",
+              "displayName": "cache_key",
+              "type": "string",
+              "required": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "html",
+              "displayName": "html",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "reports_generated",
+              "displayName": "reports_generated",
+              "type": "number",
+              "required": false
+            },
+            {
+              "id": "matched",
+              "displayName": "matched",
+              "type": "number",
+              "required": false
+            },
+            {
+              "id": "generated_at",
+              "displayName": "generated_at",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5248,
+        4464
+      ],
+      "id": "7675c4a0-17bc-44ad-b91e-b97327293187",
+      "name": "Cache Appendix (Bulten)",
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-opus-4-8",
+          "mode": "list",
+          "cachedResultName": "Claude Opus 4.8"
+        },
+        "options": {
+          "thinking": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        4704,
+        4480
+      ],
+      "id": "965ecba7-5b41-4aef-b75a-8fa54fd7759a",
+      "name": "Anthropic Chat Model"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-opus-4-8",
+          "mode": "list",
+          "cachedResultName": "Claude Opus 4.8"
+        },
+        "options": {
+          "thinking": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        4176,
+        4752
+      ],
+      "id": "0bead7a5-b037-4c67-b495-5f633ee67534",
+      "name": "Anthropic Chat Model1"
+    },
+    {
+      "name": "NVD Window",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        3948
+      ],
+      "parameters": {
+        "jsCode": "// NVD sorgu penceresi.\n// Zamanlanmis kosuda: son basarili ve eksiksiz NVD cekiminden 2 saat ONCESINDEN baslar (ust sinir 36 saat).\n// Manuel kosuda veya ilk kosuda: son 36 saat.\nconst MAX_HOURS = 36, OVERLAP_HOURS = 2;\nconst now = DateTime.now().toUTC();\nlet isScheduled = false;\ntry { isScheduled = $('Schedule Trigger (Every 1h)').isExecuted === true; } catch (e) { isScheduled = false; }\nconst sd = $getWorkflowStaticData('global');\nlet start = now.minus({ hours: MAX_HOURS });\nif (isScheduled && sd.nvdLastSuccess) {\n  const last = DateTime.fromISO(sd.nvdLastSuccess).toUTC().minus({ hours: OVERLAP_HOURS });\n  if (last.isValid && last > start) start = last;\n}\nconst windowHours = Math.round(now.diff(start, 'hours').hours * 10) / 10;\nreturn [{ json: { startDate: start.toISO(), endDate: now.toISO(), runStartedAt: now.toISO(), windowHours, scheduled: isScheduled } }];\n"
+      },
+      "id": "c3ff728d-afd5-4c30-8b35-5d97ae3c8ecf"
+    },
+    {
+      "name": "Has Findings?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3864,
+        4528
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a764cde3-4c6e-4a73-8bc6-8460281f9c69",
+              "leftValue": "={{ $json._empty !== true || ($json._sourceErrors || []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1d5de26-a82a-43f7-93b7-2de978c6dcbc"
+    },
+    {
+      "name": "Use Cached Analysis?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3932,
+        4760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2e556296-302f-45ef-84a5-eb089c3a6c7e",
+              "leftValue": "={{ $json._empty === true || !!$json._cachedAnalysis }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0777363a-af38-47ad-bb00-533a8909ee8b"
+    },
+    {
+      "parameters": {
+        "content": "### 🚀 Başlarken (ilk kurulum)\n1. **Credential atayın:** `Anthropic Chat Model` ve `Anthropic Chat Model1` (Anthropic API) · `Ollama Chat Model` (Ollama) · `Email - Vuln Report` ve `Email - CVE Brief` (SMTP) · `Telegram - Critical Alert` (Telegram) · `VulnCheck Enrichment` (Header Auth: `Authorization` = `Bearer <token>`, isteğe bağlı) · `Webhook` (Header Auth, ör. `X-API-Key`).\n2. **Yer tutucuları doldurun:** `Report Settings` → `emailFrom`, `emailTo`, `telegramChatId`, `socEnv` · `Email - CVE Brief` → From / To.\n3. **Envanteri girin:** `Inventory Registry` → `INVENTORY` (örnek 9 satırı kendi ürünlerinizle değiştirin).\n4. **Feed'leri gözden geçirin:** `Feed Registry` → `FEEDS` (kullandığınız üreticilerin PSIRT feed'lerini ekleyin).\n5. **Data Table (isteğe bağlı):** `Cache Appendix (Bulten)` kapalı gelir (boş tabloyla akış başlamaz). Kullanacaksanız paketteki `data/appendix_cache.csv` ile Data tables → Create Data table → Import CSV yapın, tabloyu düğümde seçin ve düğümü etkinleştirin.\n6. **Teams (isteğe bağlı):** `Teams - Critical Alert` kapalı gelir; Team/Channel ID girip etkinleştirin.\n7. **Deneyin ve aktif edin:** `Manual Trigger` son 36 saati tarar, kalıcı duruma dokunmaz. Sonuç uygunsa workflow'u Active yapın.",
+        "height": 440,
+        "width": 1100,
+        "color": 3
+      },
+      "id": "470fd528-c4fe-478b-aa84-5a177b875c60",
+      "name": "Sticky - Başlarken",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        592,
+        3300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 📡 Feed'ler (`Feed Registry`)\nYeni feed = `FEEDS` listesine bir satır: `id, name, kind: 'rss', category, url, enabled`. Yalnızca `kind: 'rss'` olanlar çekilir; kayıtlarda CVE numarası geçmelidir.\n**category → dal**\n• Exploit: `public-exploit` (exploit sinyali), `zero-day-advisory` (ZDI, exploit sayılmaz), `threat-intel` (gündem notu)\n• Vendor: `vendor-advisory`, `linux-security`, `devsecops-security` (vendor patch sinyali)\n• Scanner: `scanner-intelligence`, `scanner-plugin`\n⚠️ Başka bir category yazılırsa feed sessizce yok sayılır.\n**Açık:** Exploit-DB, ZDI, Cloudflare Zero Wire, CIRCL, cve.now · MSRC, Cisco, Fortinet, Palo Alto, Ubuntu, Jenkins · Tenable\n**Kapalı:** Packet Storm (engelleme sayfası), Oracle (404), Adobe (boş yanıt) · **Kapsam dışı:** Rapid7, Qualys, cvelistV5 (RSS yok)\n**Üretici feed'i eklemek:** envanterdeki CPE vendor öneki (ör. `fortinet`) için resmî PSIRT RSS adresini bulun, CVE numarası içerdiğini test edin, `category: 'vendor-advisory'` ile ekleyin.",
+        "height": 440,
+        "width": 760,
+        "color": 5
+      },
+      "id": "7da63a5e-1fde-4b71-b179-7690fe3d1813",
+      "name": "Sticky - Feedler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2920,
+        3300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 📦 Envanter (`Inventory Registry`)\nYalnızca buradaki ürünleri etkileyen CVE'ler raporlanır.\nHer satır: `product` · `cpe` (NVD `vendor:product`, eşleşmenin kanıtı) · isteğe bağlı `keywords` · `internetFacing` · `owner` · `criticality` (low / medium / high / critical) · `dataClassification`.\n**CPE bulma:** nvd.nist.gov/products/cpe/search → `cpe:2.3:o:fortinet:fortios:…` ise `fortinet:fortios` yazın. Ürünün eski adlarını da ekleyin; `/` içerenleri `\\/` ile yazın.\nGerçek envanterinizi herkese açık bir depoya koymayın.",
+        "height": 440,
+        "width": 560,
+        "color": 6
+      },
+      "id": "bb7ac3ac-f169-43af-a050-06fbcd7b4954",
+      "name": "Sticky - Envanter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        3300
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "CISA KEV Catalog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Feed Registry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Report Settings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NVD Window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize NVD CVEs": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CISA KEV Catalog": {
+      "main": [
+        [
+          {
+            "node": "Build KEV Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build KEV Map": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Feed Registry": {
+      "main": [
+        [
+          {
+            "node": "Select Exploit Feeds",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Select Vendor Feeds",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Select Scanner Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Exploit Feeds": {
+      "main": [
+        [
+          {
+            "node": "RSS Reader - Exploit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Reader - Exploit": {
+      "main": [
+        [
+          {
+            "node": "Build Exploit Signal Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Exploit Signal Map": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Select Vendor Feeds": {
+      "main": [
+        [
+          {
+            "node": "RSS Reader - Vendor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Reader - Vendor": {
+      "main": [
+        [
+          {
+            "node": "Build Vendor Signal Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Vendor Signal Map": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Select Scanner Feeds": {
+      "main": [
+        [
+          {
+            "node": "RSS Reader - Scanner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Reader - Scanner": {
+      "main": [
+        [
+          {
+            "node": "Build Scanner Signal Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Scanner Signal Map": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Inventory Registry": {
+      "main": [
+        [
+          {
+            "node": "Merge All Signals",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Merge All Signals": {
+      "main": [
+        [
+          {
+            "node": "Correlate + Stack Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correlate + Stack Filter": {
+      "main": [
+        [
+          {
+            "node": "Prepare EPSS Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare EPSS Batches": {
+      "main": [
+        [
+          {
+            "node": "EPSS Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "EPSS Lookup": {
+      "main": [
+        [
+          {
+            "node": "Merge EPSS Scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge EPSS Scores": {
+      "main": [
+        [
+          {
+            "node": "Prepare OSS Lookups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare OSS Lookups": {
+      "main": [
+        [
+          {
+            "node": "Loop OSS Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop OSS Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Aggregate OSS Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OSV Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OSV Lookup": {
+      "main": [
+        [
+          {
+            "node": "GitHub Advisories Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Advisories Lookup": {
+      "main": [
+        [
+          {
+            "node": "GitHub PoC Repo Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub PoC Repo Search": {
+      "main": [
+        [
+          {
+            "node": "VulnCheck Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect OSS Result": {
+      "main": [
+        [
+          {
+            "node": "Wait 7s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 7s": {
+      "main": [
+        [
+          {
+            "node": "Loop OSS Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate OSS Results": {
+      "main": [
+        [
+          {
+            "node": "Priority Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Priority Scoring": {
+      "main": [
+        [
+          {
+            "node": "Prepare Analysis Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Analysis Queue": {
+      "main": [
+        [
+          {
+            "node": "Has Findings?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Analysis": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Analyses",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use Cached Analysis?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis LLM": {
+      "main": [
+        [
+          {
+            "node": "Collect Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Analysis": {
+      "main": [
+        [
+          {
+            "node": "Loop Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Analyses": {
+      "main": [
+        [
+          {
+            "node": "Prepare Exec Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Exec Input": {
+      "main": [
+        [
+          {
+            "node": "Exec Summary LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exec Summary LLM": {
+      "main": [
+        [
+          {
+            "node": "Compose Consolidated Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Consolidated Report": {
+      "main": [
+        [
+          {
+            "node": "Email - Vuln Report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Compose Short Briefing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cache Appendix (Bulten)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Short Briefing": {
+      "main": [
+        [
+          {
+            "node": "Teams - Critical Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram Chunker",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Execution Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Chunker": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Critical Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Input Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Input Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Validator": {
+      "main": [
+        [
+          {
+            "node": "Fetch PoC Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch PoC Check": {
+      "main": [
+        [
+          {
+            "node": "Fetch CISA KEV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch CISA KEV": {
+      "main": [
+        [
+          {
+            "node": "Fetch EPSS Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch EPSS Score": {
+      "main": [
+        [
+          {
+            "node": "Fetch CVE Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch CVE Data": {
+      "main": [
+        [
+          {
+            "node": "Extract CVE Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract CVE Details": {
+      "main": [
+        [
+          {
+            "node": "CS541 Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CS541 Agent": {
+      "main": [
+        [
+          {
+            "node": "Route Webhook Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Webhook Only": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Format Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email": {
+      "main": [
+        [
+          {
+            "node": "Email - CVE Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "CS541 Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (Every 1h)": {
+      "main": [
+        [
+          {
+            "node": "CISA KEV Catalog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Feed Registry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Report Settings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NVD Window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Exec Summary LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analysis LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NVD API Pull": {
+      "main": [
+        [
+          {
+            "node": "Normalize NVD CVEs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VulnCheck Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Collect OSS Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NVD Window": {
+      "main": [
+        [
+          {
+            "node": "NVD API Pull",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Settings": {
+      "main": [
+        [
+          {
+            "node": "Inventory Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Findings?": {
+      "main": [
+        [
+          {
+            "node": "Loop Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execution Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Cached Analysis?": {
+      "main": [
+        [
+          {
+            "node": "Collect Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analysis LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

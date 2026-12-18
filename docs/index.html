@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C541 Vuln Intel Suite</title>
+<meta name="description" content="Saatlik CVE istihbaratı: NVD, CISA KEV, EPSS, OSV, GitHub ve vendor feed'lerini envanterinizle eşleştiren, yalnızca yeni bulguda rapor gönderen n8n iş akışı.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c1c8,#343b42);--red:#e8251a;--code:light-dark(#0b0c0d,#0e1012);--codeink:#e9edf0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px;line-height:1.25}
+p{margin:0 0 1em;max-width:68ch}
+a{color:inherit}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--code);color:var(--codeink);padding:16px 18px;margin:0;border-radius:6px}
+pre code{font-size:13.5px;overflow-wrap:normal}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.panel{background:var(--panel)}
+.dark{background:#0b0c0d;color:#eef1f3}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:20px;align-items:center;padding:12px max(5vw,16px);overflow-x:auto;white-space:nowrap}
+nav b{font-family:"Inter Tight",sans-serif;font-weight:700;margin-right:auto;flex:none}
+nav a{text-decoration:none;color:var(--mute);font-size:15px;flex:none;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.lead{font-size:18px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:6px;font-weight:600;text-decoration:none;border:2px solid var(--ink)}
+.btn.p{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.shot{margin:0}.shot img{display:block;width:100%;height:auto;max-height:560px;object-fit:cover;object-position:top;border-radius:10px;box-shadow:0 24px 48px -24px rgba(0,0,0,.45);border:1px solid var(--line)}.shot figcaption{font-size:13px;color:var(--mute);margin-top:10px}
+.gal{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:24px}.gal img{width:100%;height:auto;max-height:760px;object-fit:cover;object-position:top;border-radius:8px;border:1px solid var(--line)}.gal figure{margin:0}.gal figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.wide{display:block;width:100%;height:auto;border-radius:8px;margin-top:28px;border:1px solid var(--line)}
+.screen{background:#0b0c0d;color:#eef1f3;border-radius:10px;padding:18px;box-shadow:0 24px 48px -24px rgba(0,0,0,.45)}
+.screen .bar{display:flex;gap:6px;margin-bottom:14px}.screen .bar i{width:10px;height:10px;border-radius:50%;background:#3a4148}
+.mail h4{font:600 15px/1.3 "Inter Tight",sans-serif;margin:0 0 4px}
+.mail small{color:#8f9aa3;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.kpis div{background:#1b1f23;border-radius:6px;padding:10px}
+.kpis b{display:block;font:700 26px/1 "Inter Tight",sans-serif}
+.kpis span{font-size:13px;color:#a3adb5}
+.kpis .r b{color:var(--red)}
+.cve{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #262c31;font-size:14px}
+.tag{font:600 12.5px/1 Inter,sans-serif;padding:5px 8px;border-radius:4px;background:#2b3136;color:#eef1f3}
+.tag.c{background:var(--red);color:#fff}.tag.h{background:#f08a24;color:#111}.tag.m{background:#c9cfd4;color:#111}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.screen .note{color:#8f9aa3}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin-top:28px}
+.flow div{background:var(--bg);padding:16px 14px 18px}
+.flow b{display:block;font:600 17px/1.2 "Inter Tight",sans-serif;margin-bottom:6px}
+.flow span{font-size:14.5px;color:var(--mute)}
+.flow div:last-child{background:var(--red);color:#fff}.flow div:last-child span{color:#ffe3e0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.srcs{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.srcs li{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14.5px}
+.prio{display:grid;gap:10px}
+.prio div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:start}
+.prio .tag{text-align:center;padding:8px}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps li{counter-increment:s;border-top:3px solid var(--ink);padding-top:12px}
+.steps li::before{content:counter(s);font:700 34px/1 "Inter Tight",sans-serif;color:var(--red);display:block;margin-bottom:8px}
+ol.plain{padding-left:1.3em;margin:0}ol.plain li{margin-bottom:8px}
+.off{color:var(--mute)}
+.steps p{font-size:15px;color:var(--mute);margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:20px 0 8px}
+.codehead span{font-size:14px;color:var(--mute)}
+.dark .codehead span{color:#a3adb5}
+button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.dark button{background:#1b1f23;color:#eef1f3;border-color:#343b42}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:8px}
+.facts b{display:block;font:700 clamp(32px,4vw,46px)/1 "Inter Tight",sans-serif;color:var(--red);margin-bottom:8px}
+.facts span{font-size:15px;color:#c9d0d6}
+footer{border-top:1px solid var(--line)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font-size:15px;color:var(--mute)}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav><div class="wrap">
+  <b>C541 Vuln Intel Suite</b>
+  <a href="#nasil">Nasıl çalışır</a>
+  <a href="#ornek">Örnek çıktı</a>
+  <a href="#kurulum">Kurulum</a>
+  <a href="#yapilandirma">Yapılandırma</a>
+  <a href="#envanter">Envanter</a>
+  <a href="#ureticiler">Üreticiler</a>
+  <a href="#kaynaklar">CVE kaynakları</a>
+  <a href="#cs541">CS541</a>
+</div></nav>
+
+<header class="band"><div class="wrap hero">
+  <div>
+    <h1>Sizi etkileyen yeni CVE'ler, saatte bir, yalnızca gerektiğinde</h1>
+    <p class="lead">NVD, CISA KEV, EPSS, OSV, GitHub ve vendor feed'lerini kendi envanterinizle eşleştiren bir n8n iş akışı. Yeni ve sizi ilgilendiren bir bulgu varsa tek bir HTML rapor e‑posta ve Telegram ile gelir; yoksa sessiz kalır.</p>
+    <div class="btns">
+      <a class="btn p" id="repo" href="../README.md">Proje hakkında</a>
+      <a class="btn" data-guide href="HOWTO.md">Kurulum kılavuzu</a>
+      <a class="btn" id="archive" href="../workflow/c541-vuln-intel-suite.json" download>İş akışını indir</a>
+    </div>
+  </div>
+  <figure class="shot">
+    <a href="ornek/ornek-rapor.html"><img src="images/ornek-rapor-ozet.png" alt="Örnek e-posta raporu: temel metrikler, kritiklik durumu, yönetici özeti ve bulgu tablosu" width="900" height="980"></a>
+    <figcaption>Örnek e-posta raporu. CVE numaraları ve metinler örnek veridir. <a href="ornek/ornek-rapor.html">Raporun tamamı</a></figcaption>
+  </figure>
+</div></header>
+
+<section class="band panel" id="nasil"><div class="wrap">
+  <h2>Gürültüyü kaynağında keser</h2>
+  <p>Biçim ve sayılar kodla üretilir. LLM yalnızca CVE başına analiz metnini yazar: sömürü senaryosu, azaltım adımları ve isteğe bağlı SPL/Sigma ile MITRE tekniği.</p>
+  <div class="flow">
+    <div><b>Topla</b><span>NVD API 2.0, CISA KEV ve RSS feed kaydı</span></div>
+    <div><b>Eşleştir</b><span>Envanterdeki NVD CPE token'ları; yoksa doğrulanmamış anahtar kelime</span></div>
+    <div><b>Zenginleştir</b><span>EPSS, OSV, GitHub Advisories, PoC adayları, VulnCheck</span></div>
+    <div><b>Önceliklendir</b><span>KEV, exploit, EPSS, CVSS, internete açıklık, iş kritikliği</span></div>
+    <div><b>Analiz et</b><span>CVE başına LLM, 72 saat önbellek</span></div>
+    <div><b>Bildir</b><span>Yalnızca yeni bulgu ya da ana kaynak hatası varsa</span></div>
+  </div>
+  <img class="wide" src="images/mimari.png" alt="Mimari diyagram: tetikleyici, ayarlar, toplama, envanter eşleşmesi, zenginleştirme, öncelik, gönderim kuralı, LLM analizi, rapor ve çıkışlar; altta CS541 akışı" width="1240" height="630">
+</div></section>
+
+<section class="band" id="ornek"><div class="wrap">
+  <h2>Örnek çıktı</h2>
+  <p>Her CVE için etkilenen varlık ve sürüm aralığı, istismar durumu, sömürü değerlendirmesi, IOC, mitigasyon, Splunk SPL ve Sigma kuralı tek kartta. Telegram'a aynı bulguların kısa özeti gider.</p>
+  <div class="gal">
+    <figure><a href="images/ornek-rapor-detay.png"><img src="images/ornek-rapor-detay.png" alt="CVE analiz kartı örneği" width="900" height="1510" loading="lazy"></a><figcaption>CVE analiz kartı</figcaption></figure>
+    <figure><img src="images/telegram-ozet.png" alt="Telegram özet mesajı örneği" width="720" height="578" loading="lazy"><figcaption>Telegram özeti</figcaption></figure>
+  </div>
+  <p class="note">Görsellerdeki CVE numaraları, ürünler ve analiz metinleri örnek veridir.</p>
+</div></section>
+
+<section class="band panel"><div class="wrap two">
+  <div>
+    <h2>Kaynaklar</h2>
+    <ul class="srcs" id="srcs"></ul>
+    <p class="note">Yeni feed eklemek için <code>Feed Registry</code> düğümüne bir satır yeterli. Üretici PSIRT feed'leri ve geçerli kategoriler <a data-guide href="ENVANTER_VE_KAYNAKLAR.md">kılavuzda</a>.</p>
+  </div>
+  <div>
+    <h2>Öncelik matrisi</h2>
+    <div class="prio">
+      <div><span class="tag c">KRİTİK</span><span>KEV veya VulnCheck KEV · public exploit ve EPSS ≥ 0.70 · CVSS ≥ 9 ve internete açık (yalnızca CPE ile doğrulanmış eşleşme)</span></div>
+      <div><span class="tag h">YÜKSEK</span><span>EPSS ≥ 0.50 · public exploit · vendor yaması · scanner eklentisi · kritik varlık ve internete açık</span></div>
+      <div><span class="tag m">ORTA</span><span>Ürün envanterde ama sinyal zayıf; doğrulanmamış PoC adayı burada not edilir</span></div>
+      <div><span class="tag">DÜŞÜK</span><span>Düşük sinyal</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band dark"><div class="wrap">
+  <h2>Sessiz kalmak için tasarlandı</h2>
+  <div class="facts">
+    <div><b>1 sa</b><span>Zamanlanmış koşu aralığı</span></div>
+    <div><b>4 sa</b><span>Aynı CVE'nin yeniden bildirilmediği pencere</span></div>
+    <div><b>72 sa</b><span>LLM analiz önbelleği</span></div>
+    <div><b>25</b><span>Koşu başına azami analiz; kalanlar sonraki koşuda</span></div>
+  </div>
+  <p class="note" style="color:#a3adb5;margin-top:24px">Eski bir CVE yalnızca anlamlı değişiklikte tekrar gelir: son 7 günde KEV'e girmesi, yeni exploit, CVSS değişimi ya da ilk CPE eşleşmesi.</p>
+</div></section>
+
+<section class="band" id="kurulum"><div class="wrap">
+  <h2>Kurulum</h2>
+  <p>Gereken: n8n 2.x (self‑hosted), Anthropic API anahtarı (başka bir sohbet modeliyle değiştirilebilir), SMTP. İsteğe bağlı: Telegram bot, VulnCheck token, CS541 için Ollama.</p>
+  <ol class="steps" id="steps"></ol>
+  <p class="note" style="margin-top:20px">Her adımın ayrıntısı, credential'ların nereden alınacağı ve sorun giderme: <a data-guide href="HOWTO.md">HOWTO</a>.</p>
+</div></section>
+
+<section class="band panel" id="yapilandirma"><div class="wrap">
+  <h2>Hangi bilgi hangi düğümde</h2>
+  <p>Tüm yapılandırma n8n içinde, Code düğümlerinin en üstündeki sabit listelerdedir. Düğümü açın, listeyi düzenleyin, kaydedin; başka düğümü değiştirmeniz gerekmez.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Ne girilir</th><th>Düğüm</th><th>Düğümdeki yer</th></tr></thead>
+    <tbody id="where"></tbody>
+  </table></div>
+  <p class="note">Code düğümleri JavaScript'tir: virgülleri, tırnakları ve köşeli parantezleri koruyun. Kaydetmeden önce düğümü bir kez Execute step ile çalıştırırsanız sözdizimi hatası hemen görünür.</p>
+  <h2 style="margin-top:48px">Doldurmanız gereken yerler</h2>
+  <p>Dosya kişiye özel değer, credential veya instance ID'si içermez; aşağıdaki alanlar yer tutucu olarak gelir.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Düğüm</th><th>Alan</th><th>Yer tutucu</th><th>Ne girilir</th></tr></thead>
+    <tbody id="cfg"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="envanter"><div class="wrap two">
+  <div>
+    <h2>Envanter: raporu sizin yapan kısım</h2>
+    <p>Yalnızca <code>Inventory Registry</code> düğümündeki ürünleri etkileyen CVE'ler raporlanır. Her ürün bir satırdır.</p>
+    <p>CPE token'ını <a href="https://nvd.nist.gov/products/cpe/search">NVD CPE aramasında</a> bulun. <code>cpe:2.3:o:fortinet:fortios:7.4.3:…</code> için envantere yalnızca <code>fortinet:fortios</code> yazılır. Ürün farklı adlarla kayıtlıysa hepsini ekleyin.</p>
+    <p>Eşleşme ürün düzeyindedir; kurulu sürüm alanı yoktur. Raporda NVD'nin etkilenen sürüm aralığı gösterilir.</p>
+    <p class="note">Gerçek envanterinizi herkese açık bir depoya koymayın.</p>
+    <div class="btns"><a class="btn" data-guide href="ENVANTER_VE_KAYNAKLAR.md">Envanter ve kaynak kılavuzu</a></div>
+  </div>
+  <div>
+    <div class="codehead"><span>Inventory Registry · örnek satır</span><button type="button" data-copy="inv">Kopyala</button></div>
+<pre id="inv"><code>{ product: "Fortinet FortiGate",
+  cpe: ["fortinet:fortios"],
+  keywords: ["fortigate"],        // isteğe bağlı
+  internetFacing: true,
+  owner: "Network",
+  criticality: "critical",        // low | medium | high | critical
+  dataClassification: "Confidential" },</code></pre>
+  </div>
+</div></section>
+
+<section class="band" id="ornek-envanter" style="padding-top:0"><div class="wrap">
+  <h3>Envanter alanları</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Alan</th><th>Zorunlu</th><th>Değerler</th><th>Ne işe yarar</th></tr></thead>
+    <tbody id="fields"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">Örnek envanter tablosu</h3>
+  <p class="note">Farklı ürün türlerinden 19 örnek satır; kendi ortamınıza göre değiştirin.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>product</th><th>cpe</th><th>internetFacing</th><th>owner</th><th>criticality</th><th>dataClassification</th></tr></thead>
+    <tbody id="invrows"></tbody>
+  </table></div>
+  <div class="codehead"><span>Aynı tablo, Inventory Registry düğümüne yapıştırılacak hâliyle</span><button type="button" data-copy="invjs">Kopyala</button></div>
+  <pre id="invjs"><code></code></pre>
+</div></section>
+
+<section class="band panel" id="ureticiler"><div class="wrap">
+  <h2>Üretici (vendor) feed'leri</h2>
+  <p>Envanterdeki ürünlerin üreticisi CPE token'ının ilk parçasıdır (<code>fortinet:fortios</code> → <code>fortinet</code>). Bir PSIRT bülteninde CVE numarası geçerse o CVE'ye "vendor patch/advisory yayınlandı" sinyali eklenir ve öncelik HIGH'a çıkabilir. Eşleşme yine envanterdeki CPE ile yapılır; vendor feed'i tek başına bir CVE'yi envanterinize bağlamaz.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Üretici</th><th>CPE öneki</th><th>Feed id</th><th>Adres</th><th>Durum</th></tr></thead>
+    <tbody id="vendors"></tbody>
+  </table></div>
+  <div class="two" style="margin-top:40px">
+    <div>
+      <h3>Yeni üretici feed'i eklemek</h3>
+      <ol class="plain" id="vsteps"></ol>
+    </div>
+    <div>
+      <div class="codehead"><span>Feed'te CVE numarası geçiyor mu?</span><button type="button" data-copy="vtest">Kopyala</button></div>
+<pre id="vtest"><code>curl -sL "https://vendor.example/security/rss.xml"   | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | sort -u | head</code></pre>
+      <div class="codehead"><span>Feed Registry, vendor PSIRT bloğu</span><button type="button" data-copy="vrow">Kopyala</button></div>
+<pre id="vrow"><code>{ id: 'vmware-advisories', name: 'VMware Advisories',
+  kind: 'rss', category: 'vendor-advisory',
+  url: 'https://vendor.example/security/rss.xml', enabled: true },</code></pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="kaynaklar"><div class="wrap">
+  <h2>CVE takip kaynakları</h2>
+  <h3>Sabit API kaynakları</h3>
+  <p>Kendi HTTP düğümleriyle çalışırlar. <code>Feed Registry</code> içinde de listelenirler ama yalnızca bilgi amaçlıdır; oradan açılıp kapatılmazlar.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Kaynak</th><th>Düğüm</th><th>Ne sağlar</th><th>Değiştirebileceğiniz</th></tr></thead>
+    <tbody id="apis"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">RSS feed kategorileri</h3>
+  <p>Her feed satırında <code>id</code>, <code>name</code>, <code>kind: 'rss'</code>, <code>category</code>, <code>url</code> ve <code>enabled</code> bulunur. <code>category</code> yalnızca aşağıdakilerden biri olabilir; <strong>başka bir değer yazılırsa feed hiçbir uyarı vermeden yok sayılır.</strong></p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>category</th><th>Dal</th><th>Rapora etkisi</th></tr></thead>
+    <tbody id="cats"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">Tanımlı diğer feed'ler</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Feed</th><th>category</th><th>Durum</th></tr></thead>
+    <tbody id="others"></tbody>
+  </table></div>
+  <p class="note">Feed kayıtlarında CVE numarası geçmelidir; akış CVE'leri başlık ve içerikten CVE-YYYY-NNNN kalıbıyla çıkarır. Feed'in lisansını kontrol edin.</p>
+</div></section>
+
+<section class="band dark" id="cs541"><div class="wrap two">
+  <div>
+    <h2>CS541</h2>
+    <p>Tek bir CVE'yi NVD, KEV, EPSS ve GitHub PoC adaylarıyla birleştirip açıklar. Webhook çağrısında JSON yanıt ve e‑posta döner; n8n sohbet panelinde yalnızca sohbet yanıtı verir.</p>
+    <p class="note" style="color:#a3adb5">Webhook, Header Auth credential'ı atanmadan istek kabul etmez.</p>
+  </div>
+  <div>
+    <div class="codehead"><span>Webhook çağrısı</span><button type="button" data-copy="curl">Kopyala</button></div>
+<pre id="curl"><code>curl -H "X-API-Key: $WEBHOOK_SECRET" \
+  "https://n8n.example.com/webhook/cs541?cve=CVE-2024-3400"</code></pre>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <span>MIT lisansı © 2026 C541 Vuln Intel Suite</span>
+  <a href="https://ceyhuncamli.medium.com">ceyhuncamli.medium.com</a>
+  <span>GitHub PoC sonuçları doğrulanmamış adaylardır; izole ortam dışında çalıştırmayın.</span>
+</div></footer>
+
+<script>
+{
+  // GitHub Pages proje adreslerinde depo sahibini ve depo adını URL'den al.
+  const account = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  const project = location.pathname.split('/')[1];
+  if (account && /^[\w.-]+$/.test(project) && !/^(?:index\.html?|\.+)$/i.test(project)) {
+    const base = 'https://github.com/' + account[1] + '/' + project;
+    const repo = document.getElementById('repo');
+    repo.href = base;
+    repo.textContent = "GitHub'da görüntüle";
+    const zip = document.getElementById('archive');
+    zip.href = base + '/archive/HEAD.zip';
+    zip.textContent = 'ZIP indir';
+    zip.removeAttribute('download');
+    for (const a of document.querySelectorAll('a[data-guide]')) {
+      a.href = base + '/blob/HEAD/docs/' + a.getAttribute('href');
+    }
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const srcs = ['NVD API 2.0','CISA KEV','FIRST EPSS','OSV','GitHub Advisories','GitHub PoC araması','VulnCheck KEV','Exploit-DB','ZDI','Cloudflare Zero Wire','CIRCL','cve.now','Microsoft MSRC','Cisco PSIRT','Fortinet PSIRT','Palo Alto PSIRT','Ubuntu','Jenkins','Tenable'];
+  document.getElementById('srcs').innerHTML = srcs.map(s => `<li>${esc(s)}</li>`).join('');
+
+  const steps = [
+    ['İçe aktarın','n8n → Import from File → workflow/c541-vuln-intel-suite.json'],
+    ['Credential atayın','Anthropic, Ollama, SMTP, Telegram, VulnCheck (Authorization: Bearer …) ve Webhook (Header Auth).'],
+    ['Yer tutucuları doldurun','Report Settings içindeki e‑posta ve Telegram chat ID; Email - CVE Brief adresleri.'],
+    ['Envanteri girin','Inventory Registry içindeki örnek 9 ürünü kendi ürünlerinizle değiştirin.'],
+    ['Elle deneyin','Manual Trigger son 36 saati tarar ve kalıcı durumu değiştirmez.'],
+    ['Aktif edin','Saatlik koşu başlar; durum ve önbellek yalnızca zamanlanmış koşularda tutulur.']
+  ];
+  document.getElementById('steps').innerHTML = steps.map(([t,d]) => `<li><h3>${esc(t)}</h3><p>${esc(d)}</p></li>`).join('');
+
+  const cfg = [
+    ['Report Settings','emailFrom','vuln-intel@example.com','SMTP hesabınızın gönderebildiği adres'],
+    ['Report Settings','emailTo','soc-team@example.com','Alıcılar, virgülle ayrılmış'],
+    ['Report Settings','telegramChatId','REPLACE_WITH_TELEGRAM_CHAT_ID','Kişi veya grup chat ID (grup: -100…)'],
+    ['Report Settings','socEnv','Örnek Splunk index\'leri','SPL/Sigma için kendi index ve sourcetype adlarınız'],
+    ['Inventory Registry','INVENTORY','9 örnek ürün','Kendi envanteriniz'],
+    ['Email - CVE Brief','From / To','cs541@example.com / soc-team@example.com','CS541 e‑postasının adresleri'],
+    ['Cache Appendix (Bulten)','Data table','boş, düğüm kapalı','data/appendix_cache.csv ile tabloyu oluşturun (Create Data table → Import CSV), düğümde seçip etkinleştirin'],
+    ['Teams - Critical Alert','Team / Channel ID','REPLACE_WITH_…','Varsayılan olarak kapalı; kullanacaksanız doldurup etkinleştirin']
+  ];
+  document.getElementById('cfg').innerHTML = cfg.map(r => `<tr>${r.map((c,i) => `<td>${i===2 ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
+
+  const rows = (id, data, codeCols = []) => {
+    document.getElementById(id).innerHTML = data.map(r => `<tr>${r.map((c, i) => `<td>${codeCols.includes(i) ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
+  };
+  rows('where', [
+    ['Ürün / varlık envanteri', 'Inventory Registry', 'const INVENTORY = [ … ]'],
+    ['Üretici (vendor) PSIRT feed\'leri', 'Feed Registry', 'const FEEDS = [ … ], vendor PSIRT bloğu'],
+    ['Exploit, tehdit istihbaratı, scanner feed\'leri', 'Feed Registry', 'const FEEDS = [ … ]'],
+    ['NVD, KEV, EPSS, OSV, GitHub, VulnCheck', 'Kendi HTTP düğümleri', 'Düğüm parametreleri'],
+    ['Bildirim adresleri, SPL/Sigma index adları', 'Report Settings', 'const SETTINGS = { … }']
+  ], [1, 2]);
+  rows('fields', [
+    ['product', 'Evet', 'metin', 'Raporda görünen ad'],
+    ['cpe', 'Evet', '["vendor:product", …]', 'NVD CPE token\'ları; eşleşmenin kanıtı'],
+    ['keywords', 'Hayır', '["kelime", …]', 'CVE\'nin henüz CPE\'si yoksa açıklamada aranır; "doğrulanmadı" etiketi, en fazla HIGH'],
+    ['internetFacing', 'Evet', 'true / false', 'İnternete açık ürün önceliği yükseltir; CVSS ≥ 9 ise CRITICAL'],
+    ['owner', 'Evet', 'metin', 'Sorumlu ekip, raporda görünür'],
+    ['criticality', 'Evet', 'low / medium / high / critical', 'İş kritikliği; critical ve internete açık ise en az HIGH'],
+    ['dataClassification', 'Evet', 'Restricted / Confidential / Internal / Public', 'Raporda bağlam olarak gösterilir']
+  ], [0]);
+  const INV = [
+    ['Fortinet FortiGate', ['fortinet:fortios'], true, 'Network', 'critical', 'Confidential'],
+    ['Palo Alto PAN-OS', ['paloaltonetworks:pan-os'], true, 'Network', 'critical', 'Confidential'],
+    ['Ivanti Connect Secure', ['ivanti:connect_secure', 'pulsesecure:pulse_connect_secure'], true, 'Network', 'critical', 'Confidential'],
+    ['Citrix NetScaler ADC', ['citrix:netscaler_application_delivery_controller'], true, 'Network', 'critical', 'Confidential'],
+    ['Microsoft Exchange Server', ['microsoft:exchange_server'], true, 'SysOps', 'critical', 'Restricted'],
+    ['Nginx', ['f5:nginx', 'nginx:nginx'], true, 'Web', 'high', 'Internal'],
+    ['Apache Tomcat', ['apache:tomcat'], false, 'Web', 'high', 'Internal'],
+    ['VMware vCenter', ['vmware:vcenter_server'], false, 'SysOps', 'critical', 'Confidential'],
+    ['VMware ESXi', ['vmware:esxi'], false, 'SysOps', 'critical', 'Confidential'],
+    ['Windows Server 2022', ['microsoft:windows_server_2022'], false, 'SysOps', 'high', 'Internal'],
+    ['Red Hat Enterprise Linux', ['redhat:enterprise_linux'], false, 'SysOps', 'high', 'Internal'],
+    ['Ubuntu', ['canonical:ubuntu_linux'], false, 'SysOps', 'high', 'Internal'],
+    ['PostgreSQL', ['postgresql:postgresql'], false, 'DBA', 'high', 'Restricted'],
+    ['Jenkins', ['jenkins:jenkins'], false, 'DevOps', 'high', 'Confidential'],
+    ['GitLab', ['gitlab:gitlab'], false, 'DevOps', 'critical', 'Confidential'],
+    ['Confluence', ['atlassian:confluence_data_center', 'atlassian:confluence_server'], false, 'SysOps', 'medium', 'Internal'],
+    ['Splunk Enterprise', ['splunk:splunk'], false, 'SecOps', 'critical', 'Confidential'],
+    ['IBM z/OS', ['ibm:z\\/os'], false, 'Mainframe', 'critical', 'Restricted'],
+    ['n8n', ['n8n:n8n'], false, 'SecOps', 'high', 'Confidential', ['n8n workflow']]
+  ];
+  document.getElementById('invrows').innerHTML = INV.map(([p, c, f, o, k, d]) =>
+    `<tr><td>${esc(p)}</td><td>${c.map(x => `<code>${esc(x)}</code>`).join(' ')}</td><td>${f}</td><td>${esc(o)}</td><td>${esc(k)}</td><td>${esc(d)}</td></tr>`).join('');
+  const q = a => a.map(x => `"${x}"`).join(',');
+  document.querySelector('#invjs code').textContent = 'const INVENTORY = [\n' + INV.map(([p, c, f, o, k, d, kw]) =>
+    `  { product: "${p}", cpe: [${q(c)}],${kw ? ` keywords: [${q(kw)}],` : ''} internetFacing: ${f}, owner: "${o}", criticality: "${k}", dataClassification: "${d}" }`).join(',\n') + '\n];';
+  rows('vendors', [
+    ['Microsoft', 'microsoft', 'microsoft-security-update-guide', 'https://api.msrc.microsoft.com/update-guide/rss', 'açık'],
+    ['Cisco', 'cisco', 'cisco-security-advisories', 'https://sec.cloudapps.cisco.com/security/center/psirtrss10/CiscoSecurityAdvisory.xml', 'açık'],
+    ['Fortinet', 'fortinet', 'fortinet-psirt-advisories', 'https://filestore.fortinet.com/fortiguard/rss/ir.xml', 'açık'],
+    ['Palo Alto Networks', 'paloaltonetworks', 'paloalto-security-advisories', 'https://security.paloaltonetworks.com/rss.xml', 'açık'],
+    ['Canonical (Ubuntu)', 'canonical', 'ubuntu-security-notices', 'https://ubuntu.com/security/notices/rss.xml', 'açık'],
+    ['Jenkins', 'jenkins', 'jenkins-security-advisories', 'https://www.jenkins.io/security/advisories/rss.xml', 'açık'],
+    ['Oracle', 'oracle', 'oracle-security-alerts', 'https://www.oracle.com/a/ocom/docs/corporate/rss-security-alerts.xml', 'kapalı: adres 404'],
+    ['Adobe', 'adobe', 'adobe-security-bulletins', 'https://helpx.adobe.com/security/security-bulletin.xml', 'kapalı: boş yanıt']
+  ], [1, 2, 3]);
+  document.getElementById('vsteps').innerHTML = [
+    'Envanterdeki CPE\'lerin vendor öneklerini listeleyin (fortinet, vmware, citrix…).',
+    'Her üreticinin resmî PSIRT sayfasında RSS/Atom bağlantısını bulun.',
+    'Adresi test edin: yanıt XML olmalı ve kayıtlarda CVE numarası geçmeli. Geçmiyorsa eklemeyin.',
+    'Feed Registry içindeki vendor PSIRT bloğuna category: \'vendor-advisory\' ile satır ekleyin.',
+    'Kaydedip Manual Trigger ile çalıştırın. Feed alınamazsa raporun Kaynak Durumu bölümünde adıyla uyarı çıkar.'
+  ].map(t => `<li>${esc(t)}</li>`).join('');
+  rows('apis', [
+    ['NVD CVE API 2.0', 'NVD Window → NVD API Pull', 'CVE evreni, CVSS, CWE, CPE, sürüm aralıkları', 'apiKey header\'ı (hız sınırı); pencere süresi NVD Window kodunda'],
+    ['CISA KEV', 'CISA KEV Catalog', 'Aktif istismar kanıtı', '—'],
+    ['FIRST EPSS', 'EPSS Lookup', 'İstismar olasılığı', '—'],
+    ['OSV.dev', 'OSV Lookup', 'Açık kaynak paket etkisi', '—'],
+    ['GitHub Advisories', 'GitHub Advisories Lookup', 'Paket advisory\'leri', 'Authorization: Bearer <GitHub token> header\'ı'],
+    ['GitHub PoC araması', 'GitHub PoC Repo Search', 'Doğrulanmamış PoC adayları', 'Aynı'],
+    ['VulnCheck', 'VulnCheck Enrichment', 'VulnCheck KEV ve XDB exploit kayıtları', 'Header Auth credential; token yoksa akış devam eder']
+  ], [1]);
+  rows('cats', [
+    ['public-exploit', 'Exploit', 'Public exploit sinyali; EPSS ≥ 0.70 ile CRITICAL, tek başına HIGH. CVE NVD penceresinde olmasa da değerlendirilir.'],
+    ['zero-day-advisory', 'Exploit', 'Koordineli advisory (ZDI); exploit sayılmaz, ayrı not düşülür'],
+    ['threat-intel', 'Exploit', 'Gündemdeki CVE notu; exploit sayılmaz'],
+    ['vendor-advisory', 'Vendor', 'Vendor patch/advisory sinyali'],
+    ['linux-security', 'Vendor', 'Aynı, dağıtım bültenleri için'],
+    ['devsecops-security', 'Vendor', 'Aynı, CI/CD araçları için'],
+    ['scanner-intelligence', 'Scanner', 'Scanner plugin mevcut sinyali'],
+    ['scanner-plugin', 'Scanner', 'Aynı']
+  ], [0]);
+  rows('others', [
+    ['Exploit-DB', 'public-exploit', 'açık'],
+    ['ZDI Published / Upcoming', 'zero-day-advisory', 'açık'],
+    ['Packet Storm Exploits', 'public-exploit', 'kapalı: RSS yerine engelleme sayfası'],
+    ['Cloudflare Zero Wire', 'threat-intel', 'açık'],
+    ['CIRCL Sightings', 'threat-intel', 'açık'],
+    ['cve.now', 'threat-intel', 'açık (CC BY-NC 4.0)'],
+    ['Tenable Advisories', 'scanner-intelligence', 'açık'],
+    ['Tenable New / Updated Plugins', 'scanner-plugin', 'açık']
+  ], [1]);
+
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).innerText); b.textContent = 'Kopyalandı'; }
+      catch (e) { b.textContent = 'Kopyalanamadı'; }
+      setTimeout(() => { b.textContent = 'Kopyala'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>

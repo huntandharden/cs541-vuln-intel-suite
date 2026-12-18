@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 630" width="1240" height="630" font-family="Inter,Segoe UI,Helvetica,Arial,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0b0c0d"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect x="0" y="0" width="100%" height="64" fill="#0b0c0d"/>
+<text x="32" y="41" font-size="22" font-weight="700" fill="#fff">C541 Vuln Intel Suite</text>
+<text x="290" y="41" font-size="15" fill="#a3adb5">Akış 1: saatlik CVE raporu  ·  Akış 2: CS541 tek CVE açıklaması</text>
+<text x="32" y="98" font-size="13" font-weight="600" fill="#5a646d">Akış 1 · her saat</text>
+<rect x="32" y="112" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="46" y="138" font-size="15" font-weight="700" fill="#0b0c0d">Tetikleyici</text>
+<text x="46" y="162" font-size="12.5" fill="#38414a">Saatlik zamanlayıcı</text>
+<text x="46" y="181" font-size="12.5" fill="#38414a">Manuel deneme (36 sa)</text>
+<rect x="274" y="112" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="288" y="138" font-size="15" font-weight="700" fill="#0b0c0d">Ayarlar</text>
+<text x="288" y="162" font-size="12.5" fill="#38414a">Report Settings</text>
+<text x="288" y="181" font-size="12.5" fill="#38414a">Inventory Registry</text>
+<text x="288" y="200" font-size="12.5" fill="#38414a">Feed Registry</text>
+<line x1="248" y1="176.0" x2="270" y2="176.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="516" y="112" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="530" y="138" font-size="15" font-weight="700" fill="#0b0c0d">Toplama</text>
+<text x="530" y="162" font-size="12.5" fill="#38414a">NVD API 2.0 (pencereli)</text>
+<text x="530" y="181" font-size="12.5" fill="#38414a">CISA KEV kataloğu</text>
+<text x="530" y="200" font-size="12.5" fill="#38414a">RSS: exploit, vendor, scanner</text>
+<line x1="490" y1="176.0" x2="512" y2="176.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="758" y="112" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="772" y="138" font-size="15" font-weight="700" fill="#0b0c0d">Envanter eşleşmesi</text>
+<text x="772" y="162" font-size="12.5" fill="#38414a">NVD CPE vendor:product</text>
+<text x="772" y="181" font-size="12.5" fill="#38414a">CPE yoksa anahtar kelime</text>
+<text x="772" y="200" font-size="12.5" fill="#38414a">(doğrulanmadı, en çok HIGH)</text>
+<line x1="732" y1="176.0" x2="754" y2="176.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1000" y="112" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="1014" y="138" font-size="15" font-weight="700" fill="#0b0c0d">Zenginleştirme</text>
+<text x="1014" y="162" font-size="12.5" fill="#38414a">FIRST EPSS · OSV</text>
+<text x="1014" y="181" font-size="12.5" fill="#38414a">GitHub Advisories</text>
+<text x="1014" y="200" font-size="12.5" fill="#38414a">PoC araması · VulnCheck</text>
+<line x1="974" y1="176.0" x2="996" y2="176.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1000" y="310" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="1014" y="336" font-size="15" font-weight="700" fill="#0b0c0d">Öncelik</text>
+<text x="1014" y="360" font-size="12.5" fill="#38414a">CRITICAL · HIGH</text>
+<text x="1014" y="379" font-size="12.5" fill="#38414a">MEDIUM · LOW</text>
+<text x="1014" y="398" font-size="12.5" fill="#38414a">KEV, exploit, EPSS, CVSS</text>
+<rect x="758" y="310" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="772" y="336" font-size="15" font-weight="700" fill="#0b0c0d">Yeni bulgu var mı?</text>
+<text x="772" y="360" font-size="12.5" fill="#38414a">4 sa bildirim penceresi</text>
+<text x="772" y="379" font-size="12.5" fill="#38414a">Eski CVE: anlamlı değişiklik</text>
+<text x="772" y="398" font-size="12.5" fill="#38414a">Yoksa: yalnızca log</text>
+<line x1="998" y1="374.0" x2="974" y2="374.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="516" y="310" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="530" y="336" font-size="15" font-weight="700" fill="#0b0c0d">CVE analizi (LLM)</text>
+<text x="530" y="360" font-size="12.5" fill="#38414a">Koşu başına 25 ayrıntılı</text>
+<text x="530" y="379" font-size="12.5" fill="#38414a">72 sa önbellek</text>
+<text x="530" y="398" font-size="12.5" fill="#38414a">Diğer eşleşmeler tabloda</text>
+<line x1="756" y1="374.0" x2="732" y2="374.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="274" y="310" width="214" height="128" rx="8" fill="#d5dbe0"/>
+<text x="288" y="336" font-size="15" font-weight="700" fill="#0b0c0d">Rapor</text>
+<text x="288" y="360" font-size="12.5" fill="#38414a">Kodla üretilen HTML</text>
+<text x="288" y="379" font-size="12.5" fill="#38414a">Yönetici özeti (LLM)</text>
+<text x="288" y="398" font-size="12.5" fill="#38414a">SPL / Sigma / MITRE</text>
+<line x1="514" y1="374.0" x2="490" y2="374.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="310" width="214" height="128" rx="8" fill="#e8251a"/>
+<text x="46" y="336" font-size="15" font-weight="700" fill="#fff">Çıkışlar</text>
+<text x="46" y="360" font-size="12.5" fill="#ffe3e0">E-posta raporu</text>
+<text x="46" y="379" font-size="12.5" fill="#ffe3e0">Telegram özeti</text>
+<text x="46" y="398" font-size="12.5" fill="#ffe3e0">appendix_cache · Teams</text>
+<line x1="272" y1="374.0" x2="248" y2="374.0" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<line x1="1107.0" y1="242" x2="1107.0" y2="306" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<text x="32" y="488" font-size="13" font-weight="600" fill="#5a646d">Akış 2 · CS541, isteğe bağlı</text>
+<rect x="32.0" y="502" width="273.0" height="100" rx="8" fill="#0b0c0d"/>
+<text x="46.0" y="528" font-size="15" font-weight="700" fill="#fff">Webhook / sohbet</text>
+<text x="46.0" y="552" font-size="12.5" fill="#c9d0d6">GET /webhook/cs541?cve=…</text>
+<text x="46.0" y="571" font-size="12.5" fill="#c9d0d6">Header Auth zorunlu</text>
+<rect x="333.0" y="502" width="273.0" height="100" rx="8" fill="#0b0c0d"/>
+<text x="347.0" y="528" font-size="15" font-weight="700" fill="#fff">Veri toplama</text>
+<text x="347.0" y="552" font-size="12.5" fill="#c9d0d6">NVD · CISA KEV · EPSS</text>
+<text x="347.0" y="571" font-size="12.5" fill="#c9d0d6">GitHub PoC adayları</text>
+<line x1="307.0" y1="552" x2="329.0" y2="552" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="634.0" y="502" width="273.0" height="100" rx="8" fill="#0b0c0d"/>
+<text x="648.0" y="528" font-size="15" font-weight="700" fill="#fff">CS541 Agent</text>
+<text x="648.0" y="552" font-size="12.5" fill="#c9d0d6">Ollama sohbet modeli</text>
+<text x="648.0" y="571" font-size="12.5" fill="#c9d0d6">Türkçe açıklama</text>
+<line x1="608.0" y1="552" x2="630.0" y2="552" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="935.0" y="502" width="273.0" height="100" rx="8" fill="#0b0c0d"/>
+<text x="949.0" y="528" font-size="15" font-weight="700" fill="#fff">Yanıt</text>
+<text x="949.0" y="552" font-size="12.5" fill="#c9d0d6">JSON yanıt + e-posta</text>
+<text x="949.0" y="571" font-size="12.5" fill="#c9d0d6">Sohbette yalnızca yanıt</text>
+<line x1="909.0" y1="552" x2="931.0" y2="552" stroke="#0b0c0d" stroke-width="2" marker-end="url(#a)"/>
+</svg>
