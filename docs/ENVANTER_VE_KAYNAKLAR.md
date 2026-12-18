@@ -1,42 +1,42 @@
-# Envanter, üretici ve CVE kaynakları kılavuzu
+# CS541 için ürün ve kaynak ekleme
 
-Bu kılavuz akışa **kendi verinizi nereye ve nasıl gireceğinizi** anlatır: envanter, üretici (vendor) feed'leri ve CVE takip kaynakları. Kurulumun geri kalanı için [README](../README.md).
+Bir ürün eklemek için önce NVD’deki adını bulun. Ardından o ürünü hangi ekibin yönettiğini ve internete açık olup olmadığını belirtin. Bu kılavuzda FortiGate örneğiyle başlayıp üretici bültenlerine geçeceğiz. [Kurulum kılavuzuna dönün](HOWTO.md).
 
 ---
 
-## 1. Hangi bilgi hangi düğümde
+## 1. Hangi ayar nerede?
 
-Tüm yapılandırma n8n içinde, Code düğümlerinin en üstündeki sabit listelerdedir. Düğümü açın, listeyi düzenleyin, kaydedin. Başka düğümü değiştirmeniz gerekmez.
+Ürün listenizi Inventory Registry’de, güvenlik bültenlerini Feed Registry’de, bildirimleri ise Report Settings’te düzenleyin. Aşağıdaki tablo hangi ayarı nerede bulacağınızı gösteriyor.
 
 | Ne girilir | Düğüm | Düğümdeki yer | Bölüm |
 |---|---|---|---|
 | Ürün / varlık envanteri | `Inventory Registry` | `const INVENTORY = [ … ]` | [2](#2-envanter) |
-| Üretici (vendor) PSIRT feed'leri | `Feed Registry` | `const FEEDS = [ … ]`, "vendor PSIRT" bloğu | [3](#3-üretici-vendor-envanteri-ve-psirt-feedleri) |
-| Exploit, tehdit istihbaratı ve scanner feed'leri | `Feed Registry` | `const FEEDS = [ … ]` | [4.2](#42-rss-feedleri-feed-registry) |
+| Üretici güvenlik bültenleri | `Feed Registry` | `const FEEDS = [ … ]`, "vendor PSIRT" bloğu | [3](#3-üretici-bültenleri) |
+| İstismar, tehdit istihbaratı ve tarama kaynakları | `Feed Registry` | `const FEEDS = [ … ]` | [4.2](#42-rss-kaynakları) |
 | NVD, KEV, EPSS, OSV, GitHub, VulnCheck | Kendi HTTP düğümleri | düğüm parametreleri | [4.1](#41-sabit-api-kaynakları) |
 | Bildirim adresleri, SPL/Sigma index adları | `Report Settings` | `const SETTINGS = { … }` | README |
 
-> Code düğümleri JavaScript'tir. Her satırın sonundaki virgülü, tırnakları ve köşeli parantezleri koruyun. Kaydetmeden önce düğümü bir kez **Execute step** ile çalıştırırsanız sözdizimi hatası hemen görünür.
+> JavaScript listelerinde tırnakları, virgülleri ve parantezleri koruyun. Değişiklikleri **Execute step** ile deneyin.
 
 ---
 
 ## 2. Envanter
 
-Akış yalnızca envanterinizdeki ürünleri etkileyen CVE'leri raporlar. Envanter boş veya yanlışsa rapor da boş gelir.
+Kullandığınız ürünleri `Inventory Registry` içine ekleyin. Ürün listesi boşsa CS541 eşleşme bulamaz.
 
 ### 2.1 Alanlar
 
 | Alan | Zorunlu | Tür | Ne işe yarar |
 |---|---|---|---|
 | `product` | Evet | metin | Raporda görünen ad. Serbest yazılır. |
-| `cpe` | Evet | metin dizisi | NVD CPE `vendor:product` token'ları. **Eşleşmenin kanıtı budur.** En az bir token olmalı. |
+| `cpe` | Evet | metin dizisi | NVD CPE `vendor:product` kodları. **Eşleşmenin kanıtı budur.** En az bir token olmalı. |
 | `keywords` | Hayır | metin dizisi | CVE'nin henüz CPE'si yoksa açıklamada aranacak kelimeler (küçük harf). Bu eşleşmeler "doğrulanmadı" etiketi alır ve en fazla HIGH olur. Verilmezse `cpe` token'ındaki vendor ve ürün adları birlikte aranır. |
 | `internetFacing` | Evet | `true` / `false` | İnternete açık ürünler önceliği yükseltir (CVSS ≥ 9 ise CRITICAL). |
 | `owner` | Evet | metin | Sorumlu ekip; raporda CVE'nin yanında yazar. |
 | `criticality` | Evet | `low` / `medium` / `high` / `critical` | İş kritikliği. Sıralamayı etkiler; `critical` + internete açık = en az HIGH. |
 | `dataClassification` | Evet | `Restricted` / `Confidential` / `Internal` / `Public` | Raporda bağlam olarak gösterilir. |
 
-### 2.2 Doğru CPE token'ını bulmak
+### 2.2 Ürünün CPE kodunu nasıl bulurum?
 
 1. <https://nvd.nist.gov/products/cpe/search> sayfasında ürün adını arayın (ör. `fortigate`).
 2. Sonuçtaki CPE adı şu biçimdedir:
@@ -46,7 +46,7 @@ Akış yalnızca envanterinizdeki ürünleri etkileyen CVE'leri raporlar. Envant
            │ vendor   product
            part (a = uygulama, o = işletim sistemi/firmware, h = donanım)
    ```
-   Envantere yalnızca **`vendor:product`** yazılır: `fortinet:fortios`. Sürüm ve diğer alanlar yazılmaz.
+   Bu kayıttan üretici adını ve ürün kodunu alın. Envantere `fortinet:fortios` yazmanız yeterli.
 3. Emin değilseniz ürünün son kritik CVE'lerinden birini NVD'de açın ve "Known Affected Software Configurations" bölümündeki CPE'ye bakın. Bu, eşleşmenin gerçekte kullanacağı değerdir.
 4. Toplu arama için NVD CPE API'si de kullanılabilir:
    `https://services.nvd.nist.gov/rest/json/cpes/2.0?keywordSearch=fortigate`
@@ -55,8 +55,8 @@ Akış yalnızca envanterinizdeki ürünleri etkileyen CVE'leri raporlar. Envant
 - Ürün yıllar içinde farklı adlarla kaydedildiyse **hepsini** ekleyin: Ivanti Connect Secure için `ivanti:connect_secure` ve eski `pulsesecure:pulse_connect_secure`.
 - Donanım ve yazılımı ayrı kayıtlıysa ikisini de ekleyebilirsiniz; CVE'ler çoğunlukla yazılım (`o` / `a`) CPE'sine yazılır.
 - Adında `/` geçen ürünleri NVD'deki gibi kaçışlı yazın: `"ibm:z\/os"`.
-- `php:php`, `microsoft:windows` gibi çok geniş token'lar çok sayıda sonuç üretir. Mümkünse daha dar token kullanın (`microsoft:windows_server_2022`).
-- Eşleşme ürün düzeyindedir; envanterde kurulu sürüm alanı yoktur. Rapor NVD'nin etkilenen sürüm aralığını gösterir, kendi sürümünüzü siz doğrularsınız.
+- Ürünü mümkün olduğunca açık tanımlayın. Örneğin `microsoft:windows_server_2022` ile aramanızı Windows Server 2022’ye daraltabilirsiniz.
+- CS541 hangi ürünün etkilendiğini gösterir ama cihazınızda hangi sürümün kurulu olduğunu bilemez. Önce kurulu sürümünüzü rapordaki sürüm aralığıyla karşılaştırın.
 
 ### 2.3 Örnek envanter tablosu
 
@@ -116,13 +116,13 @@ const INVENTORY = [
 
 ---
 
-## 3. Üretici (vendor) envanteri ve PSIRT feed'leri
+## 3. Üretici bültenleri
 
-Envanterdeki ürünlerin üreticileri, CPE token'ının ilk parçasıdır (`fortinet:fortios` → `fortinet`). Bu üreticilerin güvenlik bültenlerini (PSIRT) takip etmek için `Feed Registry` içine feed eklersiniz.
+Örneğin fortinet:fortios kodundaki ilk bölüm üreticiyi belirtir. Fortinet bir güvenlik bülteninde ilgili CVE’ye yer verirse CS541 bunu önceliği belirlerken dikkate alır. Ürünün envanterinizde olup olmadığını ayrıca kontrol eder.
 
-**Vendor feed'i ne katar?** Bir PSIRT bülteninde CVE numarası geçiyorsa o CVE'ye "Vendor patch/advisory yayınlandı" sinyali eklenir ve bu sinyal önceliği HIGH'a taşıyabilir. Eşleşmenin kendisi yine envanterdeki CPE ile yapılır; vendor feed'i tek başına bir CVE'yi envanterinize bağlamaz.
+Bir üretici duyurusu, önceliğin HIGH düzeyine çıkmasına neden olabilir. Duyurunun hangi sürümleri kapsadığını üreticinin sayfasından kontrol edin.
 
-### 3.1 Akışta tanımlı üretici feed'leri
+### 3.1 Hangi üreticiler var?
 
 | Üretici | CPE vendor öneki | Feed `id` | Adres | Durum |
 |---|---|---|---|---|
@@ -135,9 +135,9 @@ Envanterdeki ürünlerin üreticileri, CPE token'ının ilk parçasıdır (`fort
 | Oracle | `oracle` | `oracle-security-alerts` | `https://www.oracle.com/a/ocom/docs/corporate/rss-security-alerts.xml` | kapalı (adres yanıt vermiyor) |
 | Adobe | `adobe` | `adobe-security-bulletins` | `https://helpx.adobe.com/security/security-bulletin.xml` | kapalı (boş yanıt) |
 
-### 3.2 Envanterinize göre üretici feed'i ekleme
+### 3.2 Yeni bir bülten ekleyin
 
-1. Envanterdeki CPE'lerin vendor öneklerini listeleyin (ör. `fortinet`, `vmware`, `citrix`).
+1. CPE kodlarındaki üretici adlarını çıkarın. Örneğin `fortinet`, `vmware` ve `citrix`.
 2. Her üretici için resmî PSIRT sayfasında RSS/Atom bağlantısı arayın ("Security Advisories RSS", "PSIRT feed").
 3. Adresi test edin. Yanıt XML olmalı ve kayıtlarda `CVE-YYYY-NNNN` geçmeli:
    ```bash
@@ -148,9 +148,9 @@ Envanterdeki ürünlerin üreticileri, CPE token'ının ilk parçasıdır (`fort
    ```js
    { id: 'vmware-advisories', name: 'VMware (Broadcom) Advisories', kind: 'rss', category: 'vendor-advisory', url: 'https://…', enabled: true },
    ```
-5. Workflow'u kaydedip **Manual Trigger** ile çalıştırın. Feed alınamazsa raporun "Kaynak Durumu" bölümünde feed adıyla uyarı görünür.
+5. İş akışını kaydedip **Manual Trigger** ile çalıştırın. Bağlantı sorunlarını raporun **Kaynak Durumu** bölümünde görebilirsiniz.
 
-RSS sunmayan üreticiler (yalnızca HTML sayfası veya JSON API) bu düğümle okunamaz. Onların CVE'leri yine NVD üzerinden gelir; yalnızca "vendor patch" sinyali eksik kalır.
+Üretici RSS sunmuyorsa bu düğüm bülteni okuyamaz. Ürünle ilgili CVE kayıtlarını NVD üzerinden takip etmeye devam edebilirsiniz.
 
 ---
 
@@ -158,19 +158,19 @@ RSS sunmayan üreticiler (yalnızca HTML sayfası veya JSON API) bu düğümle o
 
 ### 4.1 Sabit API kaynakları
 
-Bunlar kendi HTTP düğümleriyle çalışır. `Feed Registry` içinde `kind: 'api'` / `'json'` olarak da listelenirler ama yalnızca bilgi amaçlıdır; oradan açılıp kapatılmazlar.
+Her API için ayrı bir HTTP düğümü kullanılır. `Feed Registry` içindeki API listesi bilgi amaçlıdır. Erişim ayarlarını ilgili HTTP düğümünde değiştirin.
 
 | Kaynak | Düğüm | Ne sağlar | Değiştirebileceğiniz |
 |---|---|---|---|
-| NVD CVE API 2.0 | `NVD Window` → `NVD API Pull` | CVE evreni, CVSS, CWE, CPE, sürüm aralıkları | NVD API anahtarı: `NVD API Pull` → Headers → `apiKey`. Pencere süresi `NVD Window` kodunda. |
+| NVD CVE API 2.0 | `NVD Window` → `NVD API Pull` | CVE kayıtları, CVSS, CWE, CPE, sürüm aralıkları | NVD API anahtarı: `NVD API Pull` → Headers → `apiKey`. Pencere süresi `NVD Window` kodunda. |
 | CISA KEV | `CISA KEV Catalog` | Aktif istismar kanıtı (CRITICAL nedeni) | — |
 | FIRST EPSS | `EPSS Lookup` | İstismar olasılığı | — |
 | OSV.dev | `OSV Lookup` | Açık kaynak paket etkisi | — |
 | GitHub Advisories | `GitHub Advisories Lookup` | Paket/ekosistem advisory'leri | Hız sınırı için `Authorization: Bearer <GitHub token>` header'ı eklenebilir |
 | GitHub PoC araması | `GitHub PoC Repo Search` | Doğrulanmamış PoC adayları | Aynı |
-| VulnCheck | `VulnCheck Enrichment` | VulnCheck KEV ve XDB exploit kayıtları | Header Auth credential'ı; token yoksa düğüm hata verir, akış devam eder |
+| VulnCheck | `VulnCheck Enrichment` | VulnCheck KEV ve XDB istismar kayıtları | Header Auth credential'ı; token yoksa düğüm hata verir, akış devam eder |
 
-### 4.2 RSS feed'leri (`Feed Registry`)
+### 4.2 RSS kaynakları
 
 Her satırın alanları:
 
@@ -183,7 +183,7 @@ Her satırın alanları:
 | `url` | RSS/Atom adresi. |
 | `enabled` | `false` yapınca feed çekilmez; satırı silmenize gerek yok. |
 
-**Kategori → dal → etkisi.** Kategori yalnızca aşağıdakilerden biri olabilir. Başka bir değer yazılırsa feed **hiçbir dala girmez ve sessizce yok sayılır.**
+**Kategori seçimi** önemlidir. Listede olmayan bir değer girerseniz CS541 bu kaynağı uyarı vermeden atlar.
 
 | `category` | Dal | Rapora etkisi |
 |---|---|---|
@@ -196,7 +196,7 @@ Her satırın alanları:
 | `scanner-intelligence` | Scanner | "Scanner plugin mevcut" sinyali. |
 | `scanner-plugin` | Scanner | Aynı. |
 
-**Akışta tanımlı diğer feed'ler**
+**Diğer RSS kaynakları**
 
 | Feed | Kategori | Durum |
 |---|---|---|
@@ -209,16 +209,16 @@ Her satırın alanları:
 | Tenable Advisories | scanner-intelligence | açık |
 | Tenable New / Updated Plugins | scanner-plugin | açık |
 
-**Feed eklemeden önce**
-- Kayıtlarda CVE numarası geçmeli; akış CVE'leri başlık ve içerikten `CVE-YYYY-NNNN` kalıbıyla çıkarır.
-- Feed'in lisansını kontrol edin (ticari kullanım, yeniden dağıtım).
-- Çok sık güncellenen büyük feed'ler her saat çekilir; gerekmiyorsa `enabled: false` ile kapatın.
+**Bir kaynak eklemeden önce**
+- En az bir kaydın başlığında veya metninde `CVE-YYYY-NNNN` biçiminde bir numara arayın.
+- Kaynağın ticari kullanım ve yeniden dağıtım koşullarını kontrol edin.
+- İhtiyacınız olmayan kaynakların her saat indirilmesini önlemek için `enabled: false` kullanın.
 
 ---
 
 ## 5. Değişiklikten sonra kontrol
 
-1. Workflow'u kaydedin ve **Manual Trigger** ile çalıştırın (manuel koşu kalıcı durumu değiştirmez).
+1. Test alıcılarını kontrol edin. İş akışını kaydedin ve **Manual Trigger** ile çalıştırın.
 2. `Correlate + Stack Filter` çıktısında envanterle eşleşen kayıtlara bakın.
-3. Rapor geldiyse "Kaynak Durumu" bölümünde feed uyarısı olup olmadığını kontrol edin.
-4. Rapor gelmediyse `Execution Logger` çıktısındaki `status` ve sebep alanına bakın (`no_report` = yeni bulgu yok).
+3. Rapor geldiyse **Kaynak Durumu** bölümünde uyarı olup olmadığına bakın.
+4. Rapor gelmediyse `Execution Logger` içinde `status` ve `reason` alanlarını okuyun. Yeni bulgu yoksa `no_report` görebilirsiniz.

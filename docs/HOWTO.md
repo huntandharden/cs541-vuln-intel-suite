@@ -1,21 +1,21 @@
-# C541 Vuln Intel Suite: kurulum ve işletim kılavuzu
+# CS541 kurulumu ve günlük kullanım
 
-Bu kılavuz, iş akışını sıfırdan kurup ilk raporu almanızı ve sonra günlük işletimini anlatır. Genel bakış için [README](../README.md), envanter ve kaynak ayrıntıları için [ENVANTER_VE_KAYNAKLAR.md](ENVANTER_VE_KAYNAKLAR.md).
+Önce bir test adresine örnek rapor gönderin. Ürün eşleşmelerini ve alıcıları kontrol ettikten sonra saatlik takibi açın. Projeyi ilk kez görüyorsanız [README](../README.md) ile başlayabilirsiniz.
 
 ## İçindekiler
 1. [Gereksinimler](#1-gereksinimler)
 2. [n8n kurulumu](#2-n8n-kurulumu)
 3. [İş akışını içe aktarma](#3-iş-akışını-içe-aktarma)
-4. [Credential'lar](#4-credentiallar)
+4. [Hesap bağlantıları](#4-hesap-bağlantıları)
 5. [Rapor ve bildirim ayarları](#5-rapor-ve-bildirim-ayarları)
 6. [Envanter](#6-envanter)
-7. [Feed'ler ve CVE kaynakları](#7-feedler-ve-cve-kaynakları)
+7. [Bültenler ve CVE kaynakları](#7-bültenler-ve-cve-kaynakları)
 8. [İsteğe bağlı bileşenler](#8-isteğe-bağlı-bileşenler)
-9. [Deneme ve aktif etme](#9-deneme-ve-aktif-etme)
+9. [İlk rapor ve saatlik takip](#9-ilk-rapor-ve-saatlik-takip)
 10. [Raporu okumak](#10-raporu-okumak)
 11. [Kendi kopyanızı paylaşmadan önce](#11-kendi-kopyanızı-paylaşmadan-önce)
 12. [Sorun giderme](#12-sorun-giderme)
-13. [LLM ve dil](#13-llm-ve-dil)
+13. [Model ve dil ayarları](#13-model-ve-dil-ayarları)
 
 ---
 
@@ -24,7 +24,7 @@ Bu kılavuz, iş akışını sıfırdan kurup ilk raporu almanızı ve sonra gü
 | Bileşen | Zorunlu | Not |
 |---|---|---|
 | n8n 2.x, self‑hosted | Evet | Data Table ve LangChain (AI) düğümleri kullanılır. |
-| Anthropic API anahtarı | Evet* | CVE analizi ve yönetici özeti. *Başka bir sohbet modeliyle değiştirilebilir ([13](#13-llm-ve-dil)). |
+| Anthropic API anahtarı | Evet* | CVE analizi ve yönetici özeti. *Başka bir sohbet modeliyle değiştirilebilir ([13](#13-model-ve-dil-ayarları)). |
 | SMTP hesabı | Evet | Rapor e‑postası. |
 | Telegram bot | Hayır | Kısa özet bildirimi. |
 | Ollama | Yalnızca CS541 için | Varsayılan model `gpt-oss:120b`; başka bir modelle değiştirilebilir. |
@@ -37,7 +37,7 @@ Bu kılavuz, iş akışını sıfırdan kurup ilk raporu almanızı ve sonra gü
 
 ## 2. n8n kurulumu
 
-n8n zaten kuruluysa bu adımı atlayın. Docker ile en kısa yol:
+n8n zaten kuruluysa bir sonraki adıma geçin. Docker kullanıyorsanız aşağıdaki komutlarla başlayabilirsiniz.
 
 ```bash
 docker volume create n8n_data
@@ -53,25 +53,25 @@ Ardından `http://localhost:5678` adresinden sahip hesabını oluşturun. CS541 
 
 ## 3. İş akışını içe aktarma
 
-**Arayüzden:** *Workflows → Add workflow → … menüsü → Import from File* → `workflow/c541-vuln-intel-suite.json`.
+n8n’de **Workflows → Add workflow → … → Import from File** yolunu izleyin. `workflow/cs541-vuln-intel-suite.json` dosyasını seçin.
 
-**CLI ile:**
+Komut satırını tercih ediyorsanız kurulumunuza uygun seçeneği kullanın.
 ```bash
-n8n import:workflow --input=workflow/c541-vuln-intel-suite.json
+n8n import:workflow --input=workflow/cs541-vuln-intel-suite.json
 # Docker'da:
-docker cp workflow/c541-vuln-intel-suite.json n8n:/tmp/
-docker exec -it n8n n8n import:workflow --input=/tmp/c541-vuln-intel-suite.json
+docker cp workflow/cs541-vuln-intel-suite.json n8n:/tmp/
+docker exec -it n8n n8n import:workflow --input=/tmp/cs541-vuln-intel-suite.json
 ```
 
-İçe aktarılan akış **kapalı** (inactive) gelir. İki düğüm de bilinçli olarak devre dışıdır: `Cache Appendix (Bulten)` ve `Teams - Critical Alert` ([8](#8-isteğe-bağlı-bileşenler)).
+İş akışı başlangıçta kapalıdır. `Cache Appendix (Bulten)` ve `Teams - Critical Alert` isteğe bağlıdır. Bu hizmetleri kullanmayacaksanız iki düğümü de kapalı bırakın.
 
-Tuvalin üst sırasındaki **🚀 Başlarken**, **⚙️ Rapor ve bildirim ayarları**, **📦 Envanter** ve **📡 Feed'ler** notları bu kılavuzun kısa hâlidir.
+n8n ekranının üst kısmında ilk kurulum, bildirimler, envanter ve kaynaklar için kısa notlar bulabilirsiniz.
 
 ---
 
-## 4. Credential'lar
+## 4. Hesap bağlantıları
 
-Dosyada hiçbir credential bağlı değildir. n8n'de *Credentials → Add credential* ile oluşturup her düğümü açarak atayın.
+Pakette kayıtlı hesap bilgisi yok. **Credentials → Add credential** ile kullanacağınız bağlantıları oluşturun. Ardından aşağıdaki düğümlerde ilgili bağlantıyı seçin.
 
 | Düğüm(ler) | Credential türü | Nereden alınır / ne girilir |
 |---|---|---|
@@ -110,7 +110,7 @@ const SETTINGS = {
 ```
 
 - `socEnv` listesinde olmayan bir kaynak gerekirse model sorguda `<kaynak_adi>` yer tutucusu yazar. Splunk kullanmıyorsanız değerleri kendi SIEM'inizin sorgu önekleriyle değiştirin ya da `includeDetectionQueries: false` yapın (LLM'den bu alanlar hiç istenmez).
-- CS541 e‑postasının adresleri ayrıdır: `Email - CVE Brief` düğümünde *From Email* ve *To Email*.
+- Tek bir CVE sorguladığınızda kullanılacak adresleri `Email - CVE Brief` düğümünün *From Email* ve *To Email* alanlarına girin.
 - `example.com` adresleri örnektir. Gönderimden önce bunları kendi test adreslerinizle değiştirin.
 
 ---
@@ -124,33 +124,33 @@ const SETTINGS = {
   owner: "Network", criticality: "critical", dataClassification: "Confidential" },
 ```
 
-- `cpe`: NVD CPE `vendor:product` token'ları. <https://nvd.nist.gov/products/cpe/search> üzerinden bulunur: `cpe:2.3:o:fortinet:fortios:7.4.3:…` için `fortinet:fortios`.
+- [NVD’de ürünü arayın](https://nvd.nist.gov/products/cpe/search). `cpe` alanına yalnızca üretici ve ürün kodunu yazın. FortiOS için bu değer `fortinet:fortios` olur.
 - `keywords` (isteğe bağlı): CVE'nin henüz CPE'si yoksa açıklamada aranır; bu eşleşmeler "doğrulanmadı" etiketi alır.
 - `internetFacing`, `criticality`: önceliği doğrudan etkiler.
 
-Alanların tamamı, 19 satırlık örnek envanter ve CPE bulma ipuçları: [ENVANTER_VE_KAYNAKLAR.md › Envanter](ENVANTER_VE_KAYNAKLAR.md#2-envanter).
+19 örneği ve ürün kodlarını nasıl bulacağınızı [envanter kılavuzunda](ENVANTER_VE_KAYNAKLAR.md#2-envanter) görebilirsiniz.
 
 ---
 
-## 7. Feed'ler ve CVE kaynakları
+## 7. Bültenler ve CVE kaynakları
 
-- **API kaynakları** (NVD, CISA KEV, EPSS, OSV, GitHub, VulnCheck) kendi düğümlerindedir; ek ayar gerekmez.
-- **RSS feed'leri** `Feed Registry` içindeki `FEEDS` listesindedir. Yeni feed bir satırdır:
+- NVD, CISA KEV, EPSS, OSV, GitHub ve VulnCheck bağlantılarını ilgili HTTP düğümlerinde yönetin.
+- Yeni bir RSS kaynağı eklemek için `Feed Registry` içinde `FEEDS` listesini açın. Aşağıdaki örneği kendi kaynağınıza uyarlayın.
   ```js
   { id: 'vendor-psirt', name: 'Vendor PSIRT', kind: 'rss', category: 'vendor-advisory',
     url: 'https://vendor.example/security/rss.xml', enabled: true },
   ```
-- `category` şu 8 değerden biri olmalıdır, aksi hâlde feed sessizce yok sayılır: `public-exploit`, `zero-day-advisory`, `threat-intel`, `vendor-advisory`, `linux-security`, `devsecops-security`, `scanner-intelligence`, `scanner-plugin`.
-- Kullandığınız üreticilerin PSIRT feed'lerini eklemek "vendor patch" sinyali kazandırır.
+- `category` şu 8 değerden biri olmalıdır, aksi hâlde CS541 bu kaynağı atlar: `public-exploit`, `zero-day-advisory`, `threat-intel`, `vendor-advisory`, `linux-security`, `devsecops-security`, `scanner-intelligence`, `scanner-plugin`.
+- Üreticilerin güvenlik bültenleri, hangi açıklar için duyuru yayımlandığını gösterir.
 
-Kategori tablosu, tanımlı feed'ler ve üretici feed'i ekleme adımları: [ENVANTER_VE_KAYNAKLAR.md › Üretici feed'leri](ENVANTER_VE_KAYNAKLAR.md#3-üretici-vendor-envanteri-ve-psirt-feedleri).
+[Envanter ve kaynak kılavuzunda](ENVANTER_VE_KAYNAKLAR.md) desteklenen kategorileri ve üretici bültenlerini bulabilirsiniz.
 
 ---
 
 ## 8. İsteğe bağlı bileşenler
 
 ### appendix_cache Data Table
-Rapor HTML'ini bir Data Table'a yazar; raporu başka bir bülten akışına eklemek için kullanılır. Düğüm kapalı gelir, çünkü tablo seçilmemiş bir Data Table düğümü açıkken n8n akışı hiç başlatmaz.
+Raporu başka bir bültende de kullanacaksanız bu tabloya kaydedebilirsiniz. Tabloyu oluşturana kadar ilgili düğümü kapalı bırakın.
 
 1. n8n → projeniz → **Data tables** → sağ üstteki düğmenin açılır menüsü → **Create Data table**.
 2. Ad: `appendix_cache` → **Import CSV** → `data/appendix_cache.csv`.
@@ -165,24 +165,24 @@ Rapor HTML'ini bir Data Table'a yazar; raporu başka bir bülten akışına ekle
 
 ---
 
-## 9. Deneme ve aktif etme
+## 9. İlk rapor ve saatlik takip
 
-1. Workflow'u kaydedin ve **Manual Trigger** üzerinden *Execute workflow* deyin.
-   - Manuel koşu son 36 saati tarar.
-   - Bildirim penceresini ve analiz önbelleğini **değiştirmez**; aynı denemeyi istediğiniz kadar tekrarlayabilirsiniz.
-2. Kontrol edin:
+1. İş akışını kaydedin. Test alıcılarını kontrol edin ve **Manual Trigger** üzerinden **Execute workflow** seçeneğini kullanın.
+   - CS541 son 36 saatteki kayıtları inceler.
+   - Deneme, bildirim geçmişini veya analiz önbelleğini değiştirmez. Eşleşme bulursa ayarladığınız adreslere gerçek bildirim gönderebilir.
+2. Sonuçları aşağıdaki sorularla kontrol edin.
    - `Correlate + Stack Filter` çıktısında envanterle eşleşen kayıtlar var mı?
-   - E‑posta ve Telegram geldi mi?
+   - Eşleşme varsa rapor test adresine ulaştı mı? Telegram açıksa mesaj geldi mi?
    - `Execution Logger` çıktısındaki `status`: `completed`, `no_report` (yeni bulgu yok) veya `completed_with_source_errors`.
-3. Sonuç uygunsa sağ üstten workflow'u **Active** yapın. Saatlik koşu başlar.
+3. Sonuçlar beklediğiniz gibiyse iş akışını etkinleştirin. CS541 her saat çalışmaya başlar.
 
-**Zamanlanmış koşu davranışı**
-- NVD penceresi son başarılı ve eksiksiz çekimden 2 saat öncesinden başlar (en fazla 36 saat).
+**Saatlik takip nasıl çalışır?**
+- CS541, NVD kayıtlarını son eksiksiz güncellemenin iki saat öncesinden başlayarak inceler. En fazla 36 saat geriye gider.
 - Yalnızca yeni bir bulgu veya NVD/KEV kaynak hatası varsa gönderim yapılır.
-- Aynı CVE 4 saat içinde tekrar bildirilmez. Yayını 30 günden eski bir CVE yalnızca anlamlı bir değişiklikte raporlanır: son 7 günde KEV'e girmesi, yeni exploit sinyali, CVSS değişimi veya ilk envanter eşleşmesi.
-- Koşu başına en fazla 25 CVE ayrıntılı analiz edilir; envanterle ilk kez eşleşen diğer CVE'ler "Diğer Yeni Eşleşmeler" tablosunda listelenir.
+- Daha önce bildirilen bir açık, dört saat boyunca yeni bulguların yanında ↺ işaretiyle görünebilir. 30 günden eski bir açık, son yedi günde CISA KEV listesine eklendiyse, yeni bir istismar kodu çıktıysa, CVSS puanı değiştiyse veya ürünle ilk kez CPE üzerinden eşleştiyse yeniden gündeme gelebilir.
+- Bir raporda en fazla 25 ayrıntılı analiz yer alır. Diğer yeni bulgular **Diğer Yeni Eşleşmeler** tablosunda görünür.
 - Analizler `cveId + lastModified` ile 72 saat önbellekte tutulur.
-- Kalıcı durum n8n *workflow static data* içinde tutulur ve yalnızca zamanlanmış koşularda güncellenir.
+- n8n, bildirim geçmişini ve analiz önbelleğini zamanlanmış çalıştırmalarda `workflow static data` alanında tutar.
 
 ---
 
@@ -192,21 +192,21 @@ Rapor HTML'ini bir Data Table'a yazar; raporu başka bir bülten akışına ekle
 
 | Bölüm | İçerik |
 |---|---|
-| Temel metrikler | Taranan CVE, KEV, envanter eşleşmesi, ayrıntılı rapor, bu koşuda yeni, internete açık etkilenen |
-| Kritiklik durumu | Rapordaki en yüksek öncelik |
+| Temel metrikler | Kaç kaydın tarandığını ve kaçının ürünlerinizle eşleştiğini gösterir. |
+| En yüksek öncelik | İlk olarak hangi bulguları incelemeniz gerektiğini gösterir. |
 | Yönetici özeti ve bulgular | LLM'in yazdığı kısa özet ve öncelik sıralı tablo |
-| Ayrıntılı teknik analiz | CVE başına: etkilenen varlık ve sürüm aralığı, CPE doğrulaması, CVSS/EPSS, istismar durumu, sömürü değerlendirmesi, IOC/tespit, mitigasyon, MITRE, SPL ve Sigma |
+| Teknik analiz | Etkilenen sürümler, istismar durumu, önlemler, MITRE ATT&CK eşleştirmesi ve örnek SPL ve Sigma kuralları |
 | Diğer yeni eşleşmeler | 25 sınırını aşan yeni eşleşmeler, LLM analizi olmadan |
 | Kaynak durumu | NVD/KEV hatası veya alınamayan feed varsa uyarı |
 
 ![CVE analiz kartı](images/ornek-rapor-detay.png)
 
-- **CPE Doğrulama:** "NVD CPE eşleşmesi var" kanıta dayalıdır; "doğrulanmadı" anahtar kelime eşleşmesidir.
-- **Etkilenen Sistem/Sürüm:** NVD'nin sürüm aralığıdır; kendi kurulu sürümünüzü siz doğrularsınız.
+- **Ürün eşleşmesi** için CPE koduna bakın. “Doğrulanmadı” ifadesi, eşleşmenin yalnızca açıklamadaki kelimelere dayandığını gösterir.
+- **Sürüm kontrolünü** siz yapın. Kurulu sürümü NVD’nin verdiği aralıkla karşılaştırın.
 - **↺ işareti:** CVE son 4 saat içinde zaten bildirilmiş.
 - SPL ve Sigma otomatik üretilir; çalıştırmadan önce alan adlarını doğrulayın.
 
-Telegram özeti aynı bulguları tek mesajda listeler:
+Telegram’da önce kısa özeti, ardından öne çıkan bulguları görürsünüz.
 
 ![Telegram özeti](images/telegram-ozet.png)
 
@@ -216,7 +216,7 @@ Telegram özeti aynı bulguları tek mesajda listeler:
 
 ## 11. Kendi kopyanızı paylaşmadan önce
 
-Bu paketteki e-posta adresleri ve envanter örnektir. İlk denemede test alıcıları kullanın. Gerçek verilerle çalıştırmadan önce Anthropic'e iletilen ürün, internete açıklık, kritiklik, veri sınıfı ve SIEM kaynak adlarını gözden geçirin. E-posta ve Telegram hedeflerini doğrulayın. CS541 sorgularında `owner` için kişi adı yerine ekip adı kullanın.
+İlk denemede örnek envanteri ve bir test adresini kullanın. Gerçek verilerle çalışmadan önce Anthropic’e gönderilen ürün adlarını, internete açıklık bilgisini, iş açısından önem düzeyini, veri sınıfını ve SIEM kaynak adlarını gözden geçirin. `owner` alanına kişi adı yerine ekip adı yazın.
 
 n8n dışa aktarımları credential sırlarını içermez; ancak credential ID'lerini, instance ID'sini, Data Table/proje ID'lerini ve Code düğümlerine yazdığınız her şeyi (e‑posta, chat ID, envanter) içerir.
 
@@ -237,12 +237,12 @@ Envanterinizi açık bir depoda yayımlamak, kurumunuzun hangi ürünleri kullan
 | Belirti | Olası neden ve çözüm |
 |---|---|
 | `Workflow execution cannot start … 'Cache Appendix (Bulten)' … "Data table" is required` | Düğüm etkin ama tablo seçilmemiş. Tabloyu seçin ya da düğümü devre dışı bırakın ([8](#8-isteğe-bağlı-bileşenler)). |
-| Hiç e‑posta gelmiyor | Yeni bulgu olmayabilir; `Execution Logger` → `status: no_report` ve sebep. Envanterdeki CPE token'larını NVD ile karşılaştırın. |
-| Manuel koşuda da eşleşme yok | Envanter boş veya CPE'ler hatalı. `Correlate + Stack Filter` çıktısındaki istatistiklere bakın. |
+| E-posta gelmedi | `Execution Logger` içinde `status` ve `reason` alanlarına bakın. `no_report` görüyorsanız yeni bulgu olmayabilir. Ürün kodlarını NVD ile karşılaştırın. |
+| Elle denediğimde de eşleşme yok | Envanter boş olabilir. `Correlate + Stack Filter` çıktısında kaç ürün ve kaç kayıt olduğunu kontrol edin. |
 | `Email - Vuln Report` hatası | SMTP bilgileri veya `emailFrom` adresi SMTP hesabıyla uyuşmuyor. |
 | Telegram `chat not found` | `telegramChatId` yanlış veya bot gruba eklenmemiş. |
-| Raporda ⚠️ "Kaynak Durumu", NVD 403/503 | NVD hız sınırı veya geçici kesinti. NVD API anahtarı ekleyin; pencere bir sonraki başarılı koşuda telafi edilir. |
-| Feed uyarısı | İlgili RSS adresi yanıt vermiyor. `Feed Registry` içinde `enabled: false` yapın veya yeni adres girin. |
+| NVD 403 veya 503 hatası | Hız sınırına ulaşmış olabilirsiniz. API anahtarını kontrol edin. Kesinti uzarsa 36 saatten eski kayıtlar taramanın dışında kalabilir. |
+| RSS uyarısı | İlgili RSS adresi yanıt vermiyor. `Feed Registry` içinde `enabled: false` yapın veya yeni adres girin. |
 | VulnCheck hatası | Token yok veya hatalı; akış devam eder. |
 | Webhook 401/403 | `Webhook` düğümüne Header Auth credential'ı atanmamış veya istekteki header farklı. |
 | Analiz metni "Otomatik analiz üretilemedi" | LLM hata verdi veya geçersiz JSON döndü. Model adı, kota ve credential'ı kontrol edin. |
@@ -250,8 +250,8 @@ Envanterinizi açık bir depoda yayımlamak, kurumunuzun hangi ürünleri kullan
 
 ---
 
-## 13. LLM ve dil
+## 13. Model ve dil ayarları
 
 - **Analiz ve yönetici özeti:** `Analysis LLM` ve `Exec Summary LLM` zincirlerine bağlı `Anthropic Chat Model` ve `Anthropic Chat Model1`. Bunları kaldırıp OpenAI, Azure OpenAI, Ollama vb. bir *Chat Model* düğümü bağlayabilirsiniz. Analiz LLM'i katı JSON döndürmelidir; şemayı bozan modellerde akış fallback metniyle devam eder.
-- **CS541:** `CS541 Agent`'a bağlı `Ollama Chat Model`; model adını kendi sunucunuzdakiyle değiştirin.
+- Tekil sorgular için `CS541 Agent` düğümüne bağlı `Ollama Chat Model` içinde sunucunuzda yüklü modeli seçin.
 - **Dil:** İstemler ve rapor Türkçedir. Başka bir dil için `Analysis LLM` istemini (alan tanımları `Prepare Analysis Queue` içinde), `Exec Summary LLM`, `CS541 Agent` istemlerini ve `Compose Consolidated Report` içindeki başlıkları çevirin.

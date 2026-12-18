@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>C541 Vuln Intel Suite</title>
-<meta name="description" content="Saatlik CVE istihbaratı: NVD, CISA KEV, EPSS, OSV, GitHub ve vendor feed'lerini envanterinizle eşleştiren, yalnızca yeni bulguda rapor gönderen n8n iş akışı.">
+<title>CS541 Vuln Intel Suite</title>
+<meta name="description" content="CS541, yeni güvenlik açıklarını envanterinizdeki ürünlerle eşleştirir ve hangilerine öncelik vermeniz gerektiğini Türkçe bir raporda açıklar.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c1c8,#343b42);--red:#e8251a;--code:light-dark(#0b0c0d,#0e1012);--codeink:#e9edf0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -87,50 +87,50 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 </head>
 <body>
 <nav><div class="wrap">
-  <b>C541 Vuln Intel Suite</b>
-  <a href="#nasil">Nasıl çalışır</a>
-  <a href="#ornek">Örnek çıktı</a>
+  <b>CS541 Vuln Intel Suite</b>
+  <a href="#nasil">Nasıl çalışır?</a>
+  <a href="#ornek">Örnek rapor</a>
   <a href="#kurulum">Kurulum</a>
   <a href="#yapilandirma">Yapılandırma</a>
   <a href="#envanter">Envanter</a>
   <a href="#ureticiler">Üreticiler</a>
   <a href="#kaynaklar">CVE kaynakları</a>
-  <a href="#cs541">CS541</a>
+  <a href="#cs541">Tekil sorgu</a>
 </div></nav>
 
 <header class="band"><div class="wrap hero">
   <div>
-    <h1>Sizi etkileyen yeni CVE'ler, saatte bir, yalnızca gerektiğinde</h1>
-    <p class="lead">NVD, CISA KEV, EPSS, OSV, GitHub ve vendor feed'lerini kendi envanterinizle eşleştiren bir n8n iş akışı. Yeni ve sizi ilgilendiren bir bulgu varsa tek bir HTML rapor e‑posta ve Telegram ile gelir; yoksa sessiz kalır.</p>
+    <h1>Önce hangi açığı kapatalım?</h1>
+    <p class="lead">CS541, n8n üzerinde çalışır ve kullandığınız ürünlerle ilgili güvenlik açıklarını her saat kontrol eder. Yeni bir açık bulduğunda önce hangi ürüne bakmanız gerektiğini ve nedenini Türkçe bir e-postayla açıklar. Kısa özeti Telegram’dan da alabilirsiniz.</p>
     <div class="btns">
       <a class="btn p" id="repo" href="../README.md">Proje hakkında</a>
       <a class="btn" data-guide href="HOWTO.md">Kurulum kılavuzu</a>
-      <a class="btn" id="archive" href="../workflow/c541-vuln-intel-suite.json" download>İş akışını indir</a>
+      <a class="btn" id="archive" href="../workflow/cs541-vuln-intel-suite.json" download>İş akışını indir</a>
     </div>
   </div>
   <figure class="shot">
     <a href="ornek/ornek-rapor.html"><img src="images/ornek-rapor-ozet.png" alt="Örnek e-posta raporu: temel metrikler, kritiklik durumu, yönetici özeti ve bulgu tablosu" width="900" height="980"></a>
-    <figcaption>Örnek e-posta raporu. CVE numaraları ve metinler örnek veridir. <a href="ornek/ornek-rapor.html">Raporun tamamı</a></figcaption>
+    <figcaption>Örnek verilerle hazırlanan raporda 412 kayıttan 5’i envanterle eşleşti. <a href="ornek/ornek-rapor.html">Raporu inceleyin</a></figcaption>
   </figure>
 </div></header>
 
 <section class="band panel" id="nasil"><div class="wrap">
-  <h2>Gürültüyü kaynağında keser</h2>
-  <p>Biçim ve sayılar kodla üretilir. LLM yalnızca CVE başına analiz metnini yazar: sömürü senaryosu, azaltım adımları ve isteğe bağlı SPL/Sigma ile MITRE tekniği.</p>
+  <h2>FortiGate neden ilk sırada?</h2>
+  <p>Örnek raporda son 36 saatte yayımlanan veya güncellenen 412 kayıttan yalnızca 5’i envanterdeki ürünlerle eşleşiyor. Listenin başında FortiGate var. Cihaz internete açık ve CISA bu açığın saldırılarda kullanıldığını doğrulamış. CS541 hangi ürünün etkilendiğini gösterir ama cihazınızda hangi sürümün kurulu olduğunu bilemez. Önce kurulu sürümünüzü rapordaki sürüm aralığıyla karşılaştırın.</p>
   <div class="flow">
-    <div><b>Topla</b><span>NVD API 2.0, CISA KEV ve RSS feed kaydı</span></div>
-    <div><b>Eşleştir</b><span>Envanterdeki NVD CPE token'ları; yoksa doğrulanmamış anahtar kelime</span></div>
-    <div><b>Zenginleştir</b><span>EPSS, OSV, GitHub Advisories, PoC adayları, VulnCheck</span></div>
-    <div><b>Önceliklendir</b><span>KEV, exploit, EPSS, CVSS, internete açıklık, iş kritikliği</span></div>
-    <div><b>Analiz et</b><span>CVE başına LLM, 72 saat önbellek</span></div>
-    <div><b>Bildir</b><span>Yalnızca yeni bulgu ya da ana kaynak hatası varsa</span></div>
+    <div><b>Kaynaklar</b><span>CS541, NVD kayıtlarını, CISA KEV listesini ve güvenlik bültenlerini okur.</span></div>
+    <div><b>Eşleştirme</b><span>Ürünü CPE koduyla arar. Yalnızca metinden bulduğu eşleşmeleri ayrıca işaretler.</span></div>
+    <div><b>Ek bilgiler</b><span>EPSS, OSV, GitHub ve VulnCheck üzerinden açıkla ilgili ayrıntıları toplar.</span></div>
+    <div><b>Öncelik</b><span>Açığın saldırılarda kullanılıp kullanılmadığına ve ürünün internete açık olup olmadığına bakar.</span></div>
+    <div><b>Analiz</b><span>Yapay zekâ bulguları Türkçe açıklar ve incelemeye nereden başlayabileceğinizi önerir.</span></div>
+    <div><b>Bildirim</b><span>Yeni bir bulgu veya ana kaynaklarda hata varsa raporu gönderir.</span></div>
   </div>
   <img class="wide" src="images/mimari.png" alt="Mimari diyagram: tetikleyici, ayarlar, toplama, envanter eşleşmesi, zenginleştirme, öncelik, gönderim kuralı, LLM analizi, rapor ve çıkışlar; altta CS541 akışı" width="1240" height="630">
 </div></section>
 
 <section class="band" id="ornek"><div class="wrap">
-  <h2>Örnek çıktı</h2>
-  <p>Her CVE için etkilenen varlık ve sürüm aralığı, istismar durumu, sömürü değerlendirmesi, IOC, mitigasyon, Splunk SPL ve Sigma kuralı tek kartta. Telegram'a aynı bulguların kısa özeti gider.</p>
+  <h2>Raporu açtığınızda ne görürsünüz?</h2>
+  <p>Her bulgu için etkilenen sürümleri, sorumlu ekibi ve alabileceğiniz önlemleri görebilirsiniz. Teknik ekipler için örnek Splunk sorguları ve Sigma kuralları da eklenebilir. Telegram mesajı ise öne çıkan bulguları özetler.</p>
   <div class="gal">
     <figure><a href="images/ornek-rapor-detay.png"><img src="images/ornek-rapor-detay.png" alt="CVE analiz kartı örneği" width="900" height="1510" loading="lazy"></a><figcaption>CVE analiz kartı</figcaption></figure>
     <figure><img src="images/telegram-ozet.png" alt="Telegram özet mesajı örneği" width="720" height="578" loading="lazy"><figcaption>Telegram özeti</figcaption></figure>
@@ -142,60 +142,60 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div>
     <h2>Kaynaklar</h2>
     <ul class="srcs" id="srcs"></ul>
-    <p class="note">Yeni feed eklemek için <code>Feed Registry</code> düğümüne bir satır yeterli. Üretici PSIRT feed'leri ve geçerli kategoriler <a data-guide href="ENVANTER_VE_KAYNAKLAR.md">kılavuzda</a>.</p>
+    <p class="note">Yeni bir bülten eklemek için <code>Feed Registry</code> listesini açın. Desteklenen kategorileri <a data-guide href="ENVANTER_VE_KAYNAKLAR.md">kaynak kılavuzunda</a> bulabilirsiniz.</p>
   </div>
   <div>
-    <h2>Öncelik matrisi</h2>
+    <h2>Öncelik nasıl belirlenir?</h2>
     <div class="prio">
-      <div><span class="tag c">KRİTİK</span><span>KEV veya VulnCheck KEV · public exploit ve EPSS ≥ 0.70 · CVSS ≥ 9 ve internete açık (yalnızca CPE ile doğrulanmış eşleşme)</span></div>
-      <div><span class="tag h">YÜKSEK</span><span>EPSS ≥ 0.50 · public exploit · vendor yaması · scanner eklentisi · kritik varlık ve internete açık</span></div>
-      <div><span class="tag m">ORTA</span><span>Ürün envanterde ama sinyal zayıf; doğrulanmamış PoC adayı burada not edilir</span></div>
-      <div><span class="tag">DÜŞÜK</span><span>Düşük sinyal</span></div>
+      <div><span class="tag c">KRİTİK</span><span>CPE eşleşmesi gerekir. Açığın CISA veya VulnCheck KEV listesinde bulunması yeterlidir. Yayımlanmış istismar koduyla birlikte EPSS %70’e ulaştığında ya da internete açık bir üründe CVSS 9 veya üzerindeyse de bu öncelik verilir.</span></div>
+      <div><span class="tag h">YÜKSEK</span><span>EPSS en az %50 ise, istismar kodu yayımlanmışsa, üretici bir duyuru yapmışsa ya da tarama eklentisi varsa bu seviye gündeme gelir. İş açısından kritik ve internete açık ürünler de bu gruba girer.</span></div>
+      <div><span class="tag m">ORTA</span><span>Ürün eşleşir ancak daha yüksek öncelik gerektiren bir bulgu yoktur. GitHub’da örnek kod bulunması tek başına önceliği artırmaz.</span></div>
+      <div><span class="tag">DÜŞÜK</span><span>Envanterle eşleşmeyen bazı kayıtlar bu sınıfa girer. Saatlik raporda yalnızca envanterle eşleşen ürünler yer alır.</span></div>
     </div>
   </div>
 </div></section>
 
 <section class="band dark"><div class="wrap">
-  <h2>Sessiz kalmak için tasarlandı</h2>
+  <h2>Ne zaman bildirim gelir?</h2>
   <div class="facts">
-    <div><b>1 sa</b><span>Zamanlanmış koşu aralığı</span></div>
-    <div><b>4 sa</b><span>Aynı CVE'nin yeniden bildirilmediği pencere</span></div>
-    <div><b>72 sa</b><span>LLM analiz önbelleği</span></div>
-    <div><b>25</b><span>Koşu başına azami analiz; kalanlar sonraki koşuda</span></div>
+    <div><b>1 saat</b><span>Yeni kayıtların kontrol sıklığı</span></div>
+    <div><b>4 saat</b><span>Önceki bulguların ↺ ile gösterildiği süre</span></div>
+    <div><b>72 saat</b><span>Değişmeyen bir analizin saklandığı süre</span></div>
+    <div><b>25</b><span>Rapordaki ayrıntılı analiz sınırı. Diğer yeni bulgular ayrı bir tabloda yer alır.</span></div>
   </div>
-  <p class="note" style="color:#a3adb5;margin-top:24px">Eski bir CVE yalnızca anlamlı değişiklikte tekrar gelir: son 7 günde KEV'e girmesi, yeni exploit, CVSS değişimi ya da ilk CPE eşleşmesi.</p>
+  <p class="note" style="color:#a3adb5;margin-top:24px">Yeni bulgu veya ana kaynak hatası yoksa bildirim gelmez. ↺ işareti daha önce bildirilen bir açığı gösterir. 30 günden eski bir açık, son yedi günde CISA KEV listesine eklendiyse, yeni bir istismar kodu çıktıysa, CVSS puanı değiştiyse veya ürünle ilk kez CPE üzerinden eşleştiyse yeniden gündeme gelebilir.</p>
 </div></section>
 
 <section class="band" id="kurulum"><div class="wrap">
   <h2>Kurulum</h2>
-  <p>Gereken: n8n 2.x (self‑hosted), Anthropic API anahtarı (başka bir sohbet modeliyle değiştirilebilir), SMTP. İsteğe bağlı: Telegram bot, VulnCheck token, CS541 için Ollama.</p>
+  <p>Saatlik rapor için kendi sunucunuzda çalışan n8n 2.x, bir SMTP hesabı ve varsayılan ayarlarla bir Anthropic API anahtarı gerekir. Tek bir CVE’yi sorgulamak isterseniz Ollama bağlantısını da kurun. Telegram ve VulnCheck isteğe bağlıdır.</p>
   <ol class="steps" id="steps"></ol>
-  <p class="note" style="margin-top:20px">Her adımın ayrıntısı, credential'ların nereden alınacağı ve sorun giderme: <a data-guide href="HOWTO.md">HOWTO</a>.</p>
+  <p class="note" style="margin-top:20px">Bağlantı ayarlarını ve sık karşılaşılan sorunların çözümlerini <a data-guide href="HOWTO.md">kurulum kılavuzunda</a> bulabilirsiniz.</p>
 </div></section>
 
 <section class="band panel" id="yapilandirma"><div class="wrap">
-  <h2>Hangi bilgi hangi düğümde</h2>
-  <p>Tüm yapılandırma n8n içinde, Code düğümlerinin en üstündeki sabit listelerdedir. Düğümü açın, listeyi düzenleyin, kaydedin; başka düğümü değiştirmeniz gerekmez.</p>
+  <h2>Hangi ayar nerede?</h2>
+  <p>Ürün listenizi Inventory Registry’de, güvenlik bültenlerini Feed Registry’de, bildirimleri ise Report Settings’te düzenleyin. Aşağıdaki tablo hangi ayarı nerede bulacağınızı gösteriyor.</p>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Ne girilir</th><th>Düğüm</th><th>Düğümdeki yer</th></tr></thead>
+    <thead><tr><th>Gireceğiniz bilgi</th><th>Düğüm</th><th>Düğümdeki yer</th></tr></thead>
     <tbody id="where"></tbody>
   </table></div>
-  <p class="note">Code düğümleri JavaScript'tir: virgülleri, tırnakları ve köşeli parantezleri koruyun. Kaydetmeden önce düğümü bir kez Execute step ile çalıştırırsanız sözdizimi hatası hemen görünür.</p>
-  <h2 style="margin-top:48px">Doldurmanız gereken yerler</h2>
-  <p>Dosya kişiye özel değer, credential veya instance ID'si içermez; aşağıdaki alanlar yer tutucu olarak gelir.</p>
+  <p class="note">Listeleri düzenlerken virgülleri, tırnakları ve köşeli parantezleri koruyun. Değişiklikleri <b>Execute step</b> ile deneyin.</p>
+  <h2 style="margin-top:48px">İlk denemeden önce</h2>
+  <p>Örnek adresleri ve sohbet kimliklerini kendi test hesaplarınızla değiştirin. Gerçek envanterinizi eklemeden önce yapay zekâ hizmetine hangi bilgilerin gönderildiğini kontrol edin.</p>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Düğüm</th><th>Alan</th><th>Yer tutucu</th><th>Ne girilir</th></tr></thead>
+    <thead><tr><th>Düğüm</th><th>Alan</th><th>Yer tutucu</th><th>Gireceğiniz bilgi</th></tr></thead>
     <tbody id="cfg"></tbody>
   </table></div>
 </div></section>
 
 <section class="band" id="envanter"><div class="wrap two">
   <div>
-    <h2>Envanter: raporu sizin yapan kısım</h2>
-    <p>Yalnızca <code>Inventory Registry</code> düğümündeki ürünleri etkileyen CVE'ler raporlanır. Her ürün bir satırdır.</p>
-    <p>CPE token'ını <a href="https://nvd.nist.gov/products/cpe/search">NVD CPE aramasında</a> bulun. <code>cpe:2.3:o:fortinet:fortios:7.4.3:…</code> için envantere yalnızca <code>fortinet:fortios</code> yazılır. Ürün farklı adlarla kayıtlıysa hepsini ekleyin.</p>
-    <p>Eşleşme ürün düzeyindedir; kurulu sürüm alanı yoktur. Raporda NVD'nin etkilenen sürüm aralığı gösterilir.</p>
-    <p class="note">Gerçek envanterinizi herkese açık bir depoya koymayın.</p>
+    <h2>Kullandığınız ürünleri ekleyin</h2>
+    <p><code>Inventory Registry</code> içinde her ürün için bir satır oluşturun.</p>
+    <p><a href="https://nvd.nist.gov/products/cpe/search">NVD’de ürünü arayın</a>. Örneğin <code>cpe:2.3:o:fortinet:fortios:7.4.3:…</code> kaydından <code>fortinet:fortios</code> bölümünü alın. Ürünün eski adlarını da listeye ekleyin.</p>
+    <p>CS541 hangi ürünün etkilendiğini gösterir ama cihazınızda hangi sürümün kurulu olduğunu bilemez. Önce kurulu sürümünüzü rapordaki sürüm aralığıyla karşılaştırın.</p>
+    <p class="note">Gerçek envanterinizi yalnızca kendi n8n kurulumunuzda saklayın.</p>
     <div class="btns"><a class="btn" data-guide href="ENVANTER_VE_KAYNAKLAR.md">Envanter ve kaynak kılavuzu</a></div>
   </div>
   <div>
@@ -217,7 +217,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     <tbody id="fields"></tbody>
   </table></div>
   <h3 style="margin-top:40px">Örnek envanter tablosu</h3>
-  <p class="note">Farklı ürün türlerinden 19 örnek satır; kendi ortamınıza göre değiştirin.</p>
+  <p class="note">İş akışında dokuz ürün hazır gelir. Buradaki 19 örnekten yararlanarak listenizi genişletebilirsiniz.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>product</th><th>cpe</th><th>internetFacing</th><th>owner</th><th>criticality</th><th>dataClassification</th></tr></thead>
     <tbody id="invrows"></tbody>
@@ -227,15 +227,15 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 </div></section>
 
 <section class="band panel" id="ureticiler"><div class="wrap">
-  <h2>Üretici (vendor) feed'leri</h2>
-  <p>Envanterdeki ürünlerin üreticisi CPE token'ının ilk parçasıdır (<code>fortinet:fortios</code> → <code>fortinet</code>). Bir PSIRT bülteninde CVE numarası geçerse o CVE'ye "vendor patch/advisory yayınlandı" sinyali eklenir ve öncelik HIGH'a çıkabilir. Eşleşme yine envanterdeki CPE ile yapılır; vendor feed'i tek başına bir CVE'yi envanterinize bağlamaz.</p>
+  <h2>Üreticilerin güvenlik bültenleri</h2>
+  <p>Örneğin fortinet:fortios kodundaki ilk bölüm üreticiyi belirtir. Fortinet bir güvenlik bülteninde ilgili CVE’ye yer verirse CS541 bunu önceliği belirlerken dikkate alır. Ürünün envanterinizde olup olmadığını ayrıca kontrol eder.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Üretici</th><th>CPE öneki</th><th>Feed id</th><th>Adres</th><th>Durum</th></tr></thead>
     <tbody id="vendors"></tbody>
   </table></div>
   <div class="two" style="margin-top:40px">
     <div>
-      <h3>Yeni üretici feed'i eklemek</h3>
+      <h3>Yeni bir üretici bülteni ekleyin</h3>
       <ol class="plain" id="vsteps"></ol>
     </div>
     <div>
@@ -252,30 +252,30 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 <section class="band" id="kaynaklar"><div class="wrap">
   <h2>CVE takip kaynakları</h2>
   <h3>Sabit API kaynakları</h3>
-  <p>Kendi HTTP düğümleriyle çalışırlar. <code>Feed Registry</code> içinde de listelenirler ama yalnızca bilgi amaçlıdır; oradan açılıp kapatılmazlar.</p>
+  <p>Her servisin kendi HTTP düğümü vardır. <code>Feed Registry</code> listesinde servislerin adlarını görebilirsiniz. Ayarlarını ilgili HTTP düğümünden değiştirin.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Kaynak</th><th>Düğüm</th><th>Ne sağlar</th><th>Değiştirebileceğiniz</th></tr></thead>
     <tbody id="apis"></tbody>
   </table></div>
-  <h3 style="margin-top:40px">RSS feed kategorileri</h3>
-  <p>Her feed satırında <code>id</code>, <code>name</code>, <code>kind: 'rss'</code>, <code>category</code>, <code>url</code> ve <code>enabled</code> bulunur. <code>category</code> yalnızca aşağıdakilerden biri olabilir; <strong>başka bir değer yazılırsa feed hiçbir uyarı vermeden yok sayılır.</strong></p>
+  <h3 style="margin-top:40px">RSS kaynak türleri</h3>
+  <p>Her RSS kaydı için <code>id</code>, <code>name</code>, <code>kind</code>, <code>category</code>, <code>url</code> ve <code>enabled</code> alanlarını doldurun. <code>kind</code> için <code>rss</code> yazın. Listede olmayan bir kategori seçerseniz CS541 bu kaynağı atlar.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>category</th><th>Dal</th><th>Rapora etkisi</th></tr></thead>
     <tbody id="cats"></tbody>
   </table></div>
-  <h3 style="margin-top:40px">Tanımlı diğer feed'ler</h3>
+  <h3 style="margin-top:40px">Diğer RSS kaynakları</h3>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Feed</th><th>category</th><th>Durum</th></tr></thead>
     <tbody id="others"></tbody>
   </table></div>
-  <p class="note">Feed kayıtlarında CVE numarası geçmelidir; akış CVE'leri başlık ve içerikten CVE-YYYY-NNNN kalıbıyla çıkarır. Feed'in lisansını kontrol edin.</p>
+  <p class="note">Yeni bir kaynak eklerken kullanım koşullarını ve bültenlerde CVE numarası olup olmadığını kontrol edin.</p>
 </div></section>
 
 <section class="band dark" id="cs541"><div class="wrap two">
   <div>
-    <h2>CS541</h2>
-    <p>Tek bir CVE'yi NVD, KEV, EPSS ve GitHub PoC adaylarıyla birleştirip açıklar. Webhook çağrısında JSON yanıt ve e‑posta döner; n8n sohbet panelinde yalnızca sohbet yanıtı verir.</p>
-    <p class="note" style="color:#a3adb5">Webhook, Header Auth credential'ı atanmadan istek kabul etmez.</p>
+    <h2>Tek bir CVE’yi merak ediyorsanız</h2>
+    <p>Aklınızda belirli bir açık varsa saatlik raporu beklemenize gerek yok. CVE numarasını n8n sohbetine yazın. CS541, NVD ve CISA kayıtlarını, EPSS puanını ve GitHub’daki olası örnekleri bir araya getirip Türkçe açıklar. Sohbet üzerinden sorduğunuzda yanıtı aynı ekranda görürsünüz. Webhook kullanırsanız CS541 hem JSON yanıtı döndürür hem de ayarladığınız adrese e-posta gönderir.</p>
+    <p class="note" style="color:#a3adb5">Webhook kullanacaksanız önce Header Auth ile erişim anahtarını tanımlayın.</p>
   </div>
   <div>
     <div class="codehead"><span>Webhook çağrısı</span><button type="button" data-copy="curl">Kopyala</button></div>
@@ -285,7 +285,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 </div></section>
 
 <footer class="band"><div class="wrap">
-  <span>MIT lisansı © 2026 C541 Vuln Intel Suite</span>
+  <span>MIT lisansı © 2026 CS541 Vuln Intel Suite</span>
   <a href="https://ceyhuncamli.medium.com">ceyhuncamli.medium.com</a>
   <span>GitHub PoC sonuçları doğrulanmamış adaylardır; izole ortam dışında çalıştırmayın.</span>
 </div></footer>
@@ -313,24 +313,24 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   document.getElementById('srcs').innerHTML = srcs.map(s => `<li>${esc(s)}</li>`).join('');
 
   const steps = [
-    ['İçe aktarın','n8n → Import from File → workflow/c541-vuln-intel-suite.json'],
-    ['Credential atayın','Anthropic, Ollama, SMTP, Telegram, VulnCheck (Authorization: Bearer …) ve Webhook (Header Auth).'],
-    ['Yer tutucuları doldurun','Report Settings içindeki e‑posta ve Telegram chat ID; Email - CVE Brief adresleri.'],
-    ['Envanteri girin','Inventory Registry içindeki örnek 9 ürünü kendi ürünlerinizle değiştirin.'],
-    ['Elle deneyin','Manual Trigger son 36 saati tarar ve kalıcı durumu değiştirmez.'],
-    ['Aktif edin','Saatlik koşu başlar; durum ve önbellek yalnızca zamanlanmış koşularda tutulur.']
+    ["İş akışını içe aktarın", "n8n’de Import from File seçeneğiyle workflow/cs541-vuln-intel-suite.json dosyasını açın."],
+    ["Bağlantıları kurun", "Rapor için Anthropic ve SMTP hesaplarını bağlayın. Kullanacağınız diğer hizmetleri kurulum kılavuzundan seçin."],
+    ["Alıcıları belirleyin", "Report Settings içinde test adresinizi ve Telegram sohbet kimliğini girin. Tekil sorgular için Email - CVE Brief adreslerini ayrıca ayarlayın."],
+    ["Ürünlerinizi ekleyin", "Inventory Registry içindeki dokuz örneği kendi ürünlerinizle değiştirin. İlk denemede tek bir ürün yeterli."],
+    ["İlk raporu deneyin", "Manual Trigger ile son 36 saati kontrol edin. Eşleşme varsa raporun doğru kişilere gittiğinden emin olun."],
+    ["Saatlik takibi başlatın", "Sonuçları kontrol ettikten sonra iş akışını etkinleştirin. CS541 bundan sonra her saat çalışır."],
   ];
   document.getElementById('steps').innerHTML = steps.map(([t,d]) => `<li><h3>${esc(t)}</h3><p>${esc(d)}</p></li>`).join('');
 
   const cfg = [
     ['Report Settings','emailFrom','vuln-intel@example.com','SMTP hesabınızın gönderebildiği adres'],
     ['Report Settings','emailTo','soc-team@example.com','Alıcılar, virgülle ayrılmış'],
-    ['Report Settings','telegramChatId','REPLACE_WITH_TELEGRAM_CHAT_ID','Kişi veya grup chat ID (grup: -100…)'],
+    ['Report Settings','telegramChatId','REPLACE_WITH_TELEGRAM_CHAT_ID','Telegram sohbet kimliği (gruplarda -100 ile başlar)'],
     ['Report Settings','socEnv','Örnek Splunk index\'leri','SPL/Sigma için kendi index ve sourcetype adlarınız'],
     ['Inventory Registry','INVENTORY','9 örnek ürün','Kendi envanteriniz'],
-    ['Email - CVE Brief','From / To','cs541@example.com / soc-team@example.com','CS541 e‑postasının adresleri'],
+    ['Email - CVE Brief','From / To','cs541@example.com / soc-team@example.com','Tekil CVE sorgusu için gönderen ve alıcı adresleri'],
     ['Cache Appendix (Bulten)','Data table','boş, düğüm kapalı','data/appendix_cache.csv ile tabloyu oluşturun (Create Data table → Import CSV), düğümde seçip etkinleştirin'],
-    ['Teams - Critical Alert','Team / Channel ID','REPLACE_WITH_…','Varsayılan olarak kapalı; kullanacaksanız doldurup etkinleştirin']
+    ['Teams - Critical Alert','Team / Channel ID','REPLACE_WITH_…','Başlangıçta kapalıdır. Kullanacaksanız kimlikleri girip etkinleştirin.']
   ];
   document.getElementById('cfg').innerHTML = cfg.map(r => `<tr>${r.map((c,i) => `<td>${i===2 ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
 
@@ -339,18 +339,18 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   };
   rows('where', [
     ['Ürün / varlık envanteri', 'Inventory Registry', 'const INVENTORY = [ … ]'],
-    ['Üretici (vendor) PSIRT feed\'leri', 'Feed Registry', 'const FEEDS = [ … ], vendor PSIRT bloğu'],
-    ['Exploit, tehdit istihbaratı, scanner feed\'leri', 'Feed Registry', 'const FEEDS = [ … ]'],
+    ['Üretici güvenlik bültenleri', 'Feed Registry', 'const FEEDS = [ … ], vendor PSIRT bloğu'],
+    ['İstismar, tehdit istihbaratı ve tarama kaynakları', 'Feed Registry', 'const FEEDS = [ … ]'],
     ['NVD, KEV, EPSS, OSV, GitHub, VulnCheck', 'Kendi HTTP düğümleri', 'Düğüm parametreleri'],
     ['Bildirim adresleri, SPL/Sigma index adları', 'Report Settings', 'const SETTINGS = { … }']
   ], [1, 2]);
   rows('fields', [
     ['product', 'Evet', 'metin', 'Raporda görünen ad'],
-    ['cpe', 'Evet', '["vendor:product", …]', 'NVD CPE token\'ları; eşleşmenin kanıtı'],
+    ['cpe', 'Evet', '["vendor:product", …]', 'NVD ile eşleştirmede kullanılan ürün kodları'],
     ['keywords', 'Hayır', '["kelime", …]', 'CVE\'nin henüz CPE\'si yoksa açıklamada aranır; "doğrulanmadı" etiketi, en fazla HIGH'],
-    ['internetFacing', 'Evet', 'true / false', 'İnternete açık ürün önceliği yükseltir; CVSS ≥ 9 ise CRITICAL'],
+    ['internetFacing', 'Evet', 'true / false', 'CPE eşleşmesi varsa internete açık ürünlerde CVSS ≥ 9, CRITICAL için yeterlidir.'],
     ['owner', 'Evet', 'metin', 'Sorumlu ekip, raporda görünür'],
-    ['criticality', 'Evet', 'low / medium / high / critical', 'İş kritikliği; critical ve internete açık ise en az HIGH'],
+    ['criticality', 'Evet', 'low / medium / high / critical', 'İş açısından kritik ve internete açık bir ürün en az HIGH düzeyinde değerlendirilir.'],
     ['dataClassification', 'Evet', 'Restricted / Confidential / Internal / Public', 'Raporda bağlam olarak gösterilir']
   ], [0]);
   const INV = [
@@ -390,29 +390,29 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     ['Adobe', 'adobe', 'adobe-security-bulletins', 'https://helpx.adobe.com/security/security-bulletin.xml', 'kapalı: boş yanıt']
   ], [1, 2, 3]);
   document.getElementById('vsteps').innerHTML = [
-    'Envanterdeki CPE\'lerin vendor öneklerini listeleyin (fortinet, vmware, citrix…).',
+    'CPE kodlarındaki üretici adlarını çıkarın. Örneğin fortinet, vmware ve citrix.',
     'Her üreticinin resmî PSIRT sayfasında RSS/Atom bağlantısını bulun.',
-    'Adresi test edin: yanıt XML olmalı ve kayıtlarda CVE numarası geçmeli. Geçmiyorsa eklemeyin.',
+    'Yanıtın XML biçiminde olduğunu ve CVE numarası içerdiğini kontrol edin.',
     'Feed Registry içindeki vendor PSIRT bloğuna category: \'vendor-advisory\' ile satır ekleyin.',
-    'Kaydedip Manual Trigger ile çalıştırın. Feed alınamazsa raporun Kaynak Durumu bölümünde adıyla uyarı çıkar.'
+    'Manual Trigger ile deneyin. Kaynak Durumu bölümünde bağlantı hatası olup olmadığına bakın.'
   ].map(t => `<li>${esc(t)}</li>`).join('');
   rows('apis', [
-    ['NVD CVE API 2.0', 'NVD Window → NVD API Pull', 'CVE evreni, CVSS, CWE, CPE, sürüm aralıkları', 'apiKey header\'ı (hız sınırı); pencere süresi NVD Window kodunda'],
+    ['NVD CVE API 2.0', 'NVD Window → NVD API Pull', 'CVE kayıtları, CVSS, CWE, CPE, sürüm aralıkları', 'apiKey header\'ı (hız sınırı); pencere süresi NVD Window kodunda'],
     ['CISA KEV', 'CISA KEV Catalog', 'Aktif istismar kanıtı', '—'],
     ['FIRST EPSS', 'EPSS Lookup', 'İstismar olasılığı', '—'],
     ['OSV.dev', 'OSV Lookup', 'Açık kaynak paket etkisi', '—'],
     ['GitHub Advisories', 'GitHub Advisories Lookup', 'Paket advisory\'leri', 'Authorization: Bearer <GitHub token> header\'ı'],
     ['GitHub PoC araması', 'GitHub PoC Repo Search', 'Doğrulanmamış PoC adayları', 'Aynı'],
-    ['VulnCheck', 'VulnCheck Enrichment', 'VulnCheck KEV ve XDB exploit kayıtları', 'Header Auth credential; token yoksa akış devam eder']
+    ['VulnCheck', 'VulnCheck Enrichment', 'VulnCheck KEV ve XDB istismar kayıtları', 'Header Auth kullanır. Anahtar yoksa akış diğer kaynaklarla devam eder.']
   ], [1]);
   rows('cats', [
-    ['public-exploit', 'Exploit', 'Public exploit sinyali; EPSS ≥ 0.70 ile CRITICAL, tek başına HIGH. CVE NVD penceresinde olmasa da değerlendirilir.'],
-    ['zero-day-advisory', 'Exploit', 'Koordineli advisory (ZDI); exploit sayılmaz, ayrı not düşülür'],
-    ['threat-intel', 'Exploit', 'Gündemdeki CVE notu; exploit sayılmaz'],
+    ['public-exploit', 'Exploit', 'Yayımlanmış istismar kodu önceliği HIGH düzeyine çıkarır. CPE eşleşmesi ve en az %70 EPSS ile CRITICAL olabilir. CVE NVD penceresinde olmasa da değerlendirilir.'],
+    ['zero-day-advisory', 'Exploit', 'ZDI duyurusu ayrı gösterilir. Tek başına istismar kanıtı sayılmaz.'],
+    ['threat-intel', 'Exploit', 'Gündemdeki bir CVE hakkındaki haber, istismar kanıtı sayılmaz.'],
     ['vendor-advisory', 'Vendor', 'Vendor patch/advisory sinyali'],
     ['linux-security', 'Vendor', 'Aynı, dağıtım bültenleri için'],
     ['devsecops-security', 'Vendor', 'Aynı, CI/CD araçları için'],
-    ['scanner-intelligence', 'Scanner', 'Scanner plugin mevcut sinyali'],
+    ['scanner-intelligence', 'Scanner', 'Tarama eklentisi bilgisi'],
     ['scanner-plugin', 'Scanner', 'Aynı']
   ], [0]);
   rows('others', [
