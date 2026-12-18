@@ -1,5 +1,7 @@
 # CS541 Vuln Intel Suite
 
+**Türkçe** · [English](cs541-vuln-intel-suite.en.md)
+
 **Önce hangi açığı kapatalım?**
 
 CS541, kullandığınız ürünlerle ilgili güvenlik açıklarını her saat kontrol eder. Yeni bir açık bulduğunda önce hangi ürüne bakmanız gerektiğini ve nedenini Türkçe bir e-postayla açıklar. Kısa özeti Telegram’dan da alabilirsiniz.

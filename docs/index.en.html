@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS541 Vuln Intel Suite | English guide</title>
+<meta name="description" content="Check new CVEs against your inventory, understand which ones matter and decide what to patch first. Explore CS541 for n8n.">
+<link rel="alternate" hreflang="tr" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
+<link rel="alternate" hreflang="en" href="https://huntandharden.github.io/cs541-vuln-intel-suite/index.en.html">
+<link rel="alternate" hreflang="x-default" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c1c8,#343b42);--red:#e8251a;--code:light-dark(#0b0c0d,#0e1012);--codeink:#e9edf0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:19px;line-height:1.25}
+p{margin:0 0 1em;max-width:68ch}
+a{color:inherit}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--code);color:var(--codeink);padding:16px 18px;margin:0;border-radius:6px}
+pre code{font-size:13.5px;overflow-wrap:normal}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.panel{background:var(--panel)}
+.dark{background:#0b0c0d;color:#eef1f3}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:20px;align-items:center;padding:12px max(5vw,16px);overflow-x:auto;white-space:nowrap}
+nav b{font-family:"Inter Tight",sans-serif;font-weight:700;margin-right:auto;flex:none}
+nav a{text-decoration:none;color:var(--mute);font-size:15px;flex:none;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.lead{font-size:18px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:6px;font-weight:600;text-decoration:none;border:2px solid var(--ink)}
+.btn.p{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.shot{margin:0}.shot img{display:block;width:100%;height:auto;max-height:560px;object-fit:cover;object-position:top;border-radius:10px;box-shadow:0 24px 48px -24px rgba(0,0,0,.45);border:1px solid var(--line)}.shot figcaption{font-size:13px;color:var(--mute);margin-top:10px}
+.gal{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:24px}.gal img{width:100%;height:auto;max-height:760px;object-fit:cover;object-position:top;border-radius:8px;border:1px solid var(--line)}.gal figure{margin:0}.gal figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.wide{display:block;width:100%;height:auto;border-radius:8px;margin-top:28px;border:1px solid var(--line)}
+.screen{background:#0b0c0d;color:#eef1f3;border-radius:10px;padding:18px;box-shadow:0 24px 48px -24px rgba(0,0,0,.45)}
+.screen .bar{display:flex;gap:6px;margin-bottom:14px}.screen .bar i{width:10px;height:10px;border-radius:50%;background:#3a4148}
+.mail h4{font:600 15px/1.3 "Inter Tight",sans-serif;margin:0 0 4px}
+.mail small{color:#8f9aa3;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.kpis div{background:#1b1f23;border-radius:6px;padding:10px}
+.kpis b{display:block;font:700 26px/1 "Inter Tight",sans-serif}
+.kpis span{font-size:13px;color:#a3adb5}
+.kpis .r b{color:var(--red)}
+.cve{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #262c31;font-size:14px}
+.tag{font:600 12.5px/1 Inter,sans-serif;padding:5px 8px;border-radius:4px;background:#2b3136;color:#eef1f3}
+.tag.c{background:var(--red);color:#fff}.tag.h{background:#f08a24;color:#111}.tag.m{background:#c9cfd4;color:#111}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.screen .note{color:#8f9aa3}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin-top:28px}
+.flow div{background:var(--bg);padding:16px 14px 18px}
+.flow b{display:block;font:600 17px/1.2 "Inter Tight",sans-serif;margin-bottom:6px}
+.flow span{font-size:14.5px;color:var(--mute)}
+.flow div:last-child{background:var(--red);color:#fff}.flow div:last-child span{color:#ffe3e0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.srcs{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.srcs li{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14.5px}
+.prio{display:grid;gap:10px}
+.prio div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:start}
+.prio .tag{text-align:center;padding:8px}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps li{counter-increment:s;border-top:3px solid var(--ink);padding-top:12px}
+.steps li::before{content:counter(s);font:700 34px/1 "Inter Tight",sans-serif;color:var(--red);display:block;margin-bottom:8px}
+ol.plain{padding-left:1.3em;margin:0}ol.plain li{margin-bottom:8px}
+.off{color:var(--mute)}
+.steps p{font-size:15px;color:var(--mute);margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:20px 0 8px}
+.codehead span{font-size:14px;color:var(--mute)}
+.dark .codehead span{color:#a3adb5}
+button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.dark button{background:#1b1f23;color:#eef1f3;border-color:#343b42}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:8px}
+.facts b{display:block;font:700 clamp(32px,4vw,46px)/1 "Inter Tight",sans-serif;color:var(--red);margin-bottom:8px}
+.facts span{font-size:15px;color:#c9d0d6}
+footer{border-top:1px solid var(--line)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font-size:15px;color:var(--mute)}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+nav .wrap{gap:18px;overflow:visible}
+nav .sections{display:flex;gap:18px;overflow:auto;align-items:center;min-width:0;scrollbar-width:thin}
+nav .sections a{font-size:14px}
+nav .languages{display:inline-flex;align-items:center;gap:2px;flex:none;padding:3px;border:1px solid var(--line);border-radius:9px}
+nav .languages a{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 11px;font-weight:600;font-size:13px;border-radius:6px}
+nav .languages a[aria-current=page]{background:var(--ink);color:var(--bg)}
+nav .languages a:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+nav .languages a:not([aria-current]):hover{background:var(--panel)}
+.steps p,.codehead,.flow,.stack td{overflow-wrap:anywhere}
+.shot img,.gal img{max-height:none}
+@media(max-width:1250px){
+html{scroll-padding-top:106px}
+nav .wrap{flex-wrap:wrap;gap:2px 12px;padding-block:8px 0}
+nav .sections{order:3;flex-basis:100%;gap:19px}
+nav .sections a{padding:8px 0 11px}
+}
+@media(max-width:430px){nav .languages a{font-size:12px;padding:0 7px}nav b{font-size:14px}}
+@media(max-width:365px){nav b{font-size:13px}nav .wrap{gap:2px 4px;padding-inline:10px}nav .languages a{padding:0 5px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav aria-label="Main navigation"><div class="wrap">
+  <b>CS541 Vuln Intel Suite</b>
+  <div class="sections">
+  <a href="#nasil">How it works</a>
+  <a href="#ornek">Sample report</a>
+  <a href="#kurulum">Setup</a>
+  <a href="#yapilandirma">Settings</a>
+  <a href="#envanter">Inventory</a>
+  <a href="#ureticiler">Vendors</a>
+  <a href="#kaynaklar">CVE sources</a>
+  <a href="#cs541">CVE lookup</a>
+  </div>
+  <div class="languages" role="group" aria-label="Language"><a lang="tr" hreflang="tr" href="index.html">Türkçe</a><a lang="en" hreflang="en" href="index.en.html" aria-current="page">English</a></div>
+</div></nav>
+
+<header class="band"><div class="wrap hero">
+  <div>
+    <h1>Which vulnerability should we fix first?</h1>
+    <p class="lead">CS541 checks new and updated CVEs against your product inventory every hour. When it finds a match, it explains what to check first and why. Get the full report by email and a quick summary on Telegram.</p>
+    <div class="btns">
+      <a class="btn p" id="repo" href="../README.en.md">About CS541</a>
+      <a class="btn" data-guide href="HOWTO.en.md">Setup guide</a>
+      <a class="btn" id="archive" href="../workflow/cs541-vuln-intel-suite.json" download>Download workflow</a>
+    </div>
+  </div>
+  <figure class="shot">
+    <a href="ornek/report.en.html"><img src="images/report-summary.en.png" alt="English sample report with five inventory matches"></a>
+    <figcaption>Five matches out of 412 CVEs. <a href="ornek/report.en.html">Read the sample report</a></figcaption>
+  </figure>
+</div></header>
+
+<section class="band panel" id="nasil"><div class="wrap">
+  <h2>Why is FortiGate first?</h2>
+  <p>Of the 412 CVEs in the sample report, only five match products in the inventory. FortiGate comes first because it faces the internet and the vulnerability appears in CISA’s Known Exploited Vulnerabilities catalog. CS541 matches products. It can’t see which version you have installed. Compare your version with the affected range in the report before you act.</p>
+  <div class="flow">
+    <div><b>Sources</b><span>CS541 reads NVD records, CISA KEV and security bulletins.</span></div>
+    <div><b>Matching</b><span>It checks product codes (CPE) and flags matches based only on keywords.</span></div>
+    <div><b>Context</b><span>EPSS, OSV, GitHub and VulnCheck add evidence about each CVE.</span></div>
+    <div><b>Priority</b><span>CS541 weighs exploitation evidence, business impact and exposure.</span></div>
+    <div><b>Analysis</b><span>A language model explains each finding and suggests what to check.</span></div>
+    <div><b>Delivery</b><span>New matches or core data source errors trigger a report.</span></div>
+  </div>
+  <img class="wide" src="images/architecture.en.svg" alt="From CVE collection and inventory matching to a prioritized report or a single CVE lookup" width="1240" height="630">
+</div></section>
+
+<section class="band" id="ornek"><div class="wrap">
+  <h2>What does the report tell you?</h2>
+  <p>Each finding lists the product, the team responsible, the affected versions and the precautions you can take. You can also include Splunk queries and Sigma rules. The Telegram message gives you the highlights.</p>
+  <div class="gal">
+    <figure><a href="images/report-detail.en.png"><img src="images/report-detail.en.png" alt="Sample technical analysis" loading="lazy"></a><figcaption>Sample technical analysis</figcaption></figure>
+    <figure><img src="images/telegram.en.png" alt="Sample Telegram summary" loading="lazy"><figcaption>Sample Telegram summary</figcaption></figure>
+  </div>
+  <p class="note">These examples use fictional CVEs. The English previews are translations for this guide. The workflow delivers its reports in Turkish.</p>
+</div></section>
+
+<section class="band panel"><div class="wrap two">
+  <div>
+    <h2>Data sources</h2>
+    <ul class="srcs" id="srcs"></ul>
+    <p class="note">Add a feed in <code>Feed Registry</code>. The <a data-guide href="INVENTORY.en.md">inventory guide</a> lists supported categories.</p>
+  </div>
+  <div>
+    <h2>How does CS541 set priorities?</h2>
+    <div class="prio">
+      <div><span class="tag c">CRITICAL</span><span>Requires a CPE match and one of three conditions. The CVE appears in CISA KEV or VulnCheck KEV, public exploit code exists and EPSS is at least 70%, or an internet-facing product has a CVSS score of 9 or higher.</span></div>
+      <div><span class="tag h">HIGH</span><span>An EPSS score of at least 50%, public exploit code, a vendor advisory or a scanner plugin can raise the priority to high. A business-critical product exposed to the internet also qualifies. Keyword matches can reach this level at most.</span></div>
+      <div><span class="tag m">MEDIUM</span><span>The product matches, but there’s no stronger evidence. A potential proof of concept on GitHub alone won’t raise the priority.</span></div>
+      <div><span class="tag">LOW</span><span>Some records outside your inventory fall into this group. Only inventory matches appear in the hourly report.</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band dark"><div class="wrap">
+  <h2>When will I get a report?</h2>
+  <div class="facts">
+    <div><b>1 hour</b><span>Time between scheduled checks</span></div>
+    <div><b>4 hours</b><span>How long earlier findings can reappear with a ↺ marker</span></div>
+    <div><b>72 hours</b><span>How long CS541 can reuse an unchanged analysis</span></div>
+    <div><b>25</b><span>Detailed analyses per report. Other new matches appear in a separate table.</span></div>
+  </div>
+  <p class="note" style="color:#a3adb5;margin-top:24px">If there are no new findings or core source errors, you won’t get an email. A CVE more than 30 days old can resurface after a recent KEV listing, new exploit evidence, a CVSS change or its first CPE match.</p>
+</div></section>
+
+<section class="band" id="kurulum"><div class="wrap">
+  <h2>Set up CS541</h2>
+  <p>Start with self-hosted n8n 2.x, an SMTP account and an Anthropic API key for the default setup. Connect Ollama for individual CVE lookups. Telegram and VulnCheck are optional. This guide and its examples are in English. The n8n workflow sends reports, Telegram messages and individual CVE responses in Turkish.</p>
+  <ol class="steps" id="steps"></ol>
+  <p class="note" style="margin-top:20px">See the <a data-guide href="HOWTO.en.md">setup guide</a> for credentials and troubleshooting.</p>
+</div></section>
+
+<section class="band panel" id="yapilandirma"><div class="wrap">
+  <h2>Where do I change a setting?</h2>
+  <p>Open the node in the middle column and edit the list or field shown on the right.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Setting</th><th>Node</th><th>Location</th></tr></thead>
+    <tbody id="where"></tbody>
+  </table></div>
+  <p class="note">Keep the commas, quotes and brackets in the JavaScript lists. Use <b>Execute step</b> to test your changes.</p>
+  <h2 style="margin-top:48px">Before your first run</h2>
+  <p>Set test addresses and chat IDs. Review what the language model receives before adding your real inventory.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Node</th><th>Field</th><th>Example</th><th>What to enter</th></tr></thead>
+    <tbody id="cfg"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="envanter"><div class="wrap two">
+  <div>
+    <h2>Add the products you use</h2>
+    <p>Create one entry per product in <code>Inventory Registry</code>.</p>
+    <p><a href="https://nvd.nist.gov/products/cpe/search">Look up the product in NVD</a>. For <code>cpe:2.3:o:fortinet:fortios:7.4.3:…</code>, enter just <code>fortinet:fortios</code>. Include older product names if they still appear in advisories.</p>
+    <p>CS541 matches products. It can’t see which version you have installed. Compare your version with the affected range in the report before you act.</p>
+    <p class="note">Keep your real inventory in your own n8n instance and out of public repositories.</p>
+    <div class="btns"><a class="btn" data-guide href="INVENTORY.en.md">Inventory and sources</a></div>
+  </div>
+  <div>
+    <div class="codehead"><span>Inventory Registry · one product</span><button type="button" data-copy="inv">Copy</button></div>
+<pre id="inv"><code>{ product: "Fortinet FortiGate",
+  cpe: ["fortinet:fortios"],
+  keywords: ["fortigate"],        // optional
+  internetFacing: true,
+  owner: "Network",
+  criticality: "critical",        // low | medium | high | critical
+  dataClassification: "Confidential" },</code></pre>
+  </div>
+</div></section>
+
+<section class="band" id="ornek-envanter" style="padding-top:0"><div class="wrap">
+  <h3>Inventory fields</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Field</th><th>Required</th><th>Values</th><th>Purpose</th></tr></thead>
+    <tbody id="fields"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">Sample inventory</h3>
+  <p class="note">The workflow comes with nine products. Use these 19 examples to build a list that fits your environment.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>product</th><th>cpe</th><th>internetFacing</th><th>owner</th><th>criticality</th><th>dataClassification</th></tr></thead>
+    <tbody id="invrows"></tbody>
+  </table></div>
+  <div class="codehead"><span>Copy this list into Inventory Registry</span><button type="button" data-copy="invjs">Copy</button></div>
+  <pre id="invjs"><code></code></pre>
+</div></section>
+
+<section class="band panel" id="ureticiler"><div class="wrap">
+  <h2>Vendor security advisories</h2>
+  <p>The first part of <code>fortinet:fortios</code> identifies the vendor. If a Fortinet bulletin mentions a CVE, CS541 considers it when assigning priority. It still checks for a match in your inventory.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Vendor</th><th>CPE prefix</th><th>Feed ID</th><th>URL</th><th>Status</th></tr></thead>
+    <tbody id="vendors"></tbody>
+  </table></div>
+  <div class="two" style="margin-top:40px">
+    <div>
+      <h3>Add a vendor feed</h3>
+      <ol class="plain" id="vsteps"></ol>
+    </div>
+    <div>
+      <div class="codehead"><span>Does the feed contain CVE IDs?</span><button type="button" data-copy="vtest">Copy</button></div>
+<pre id="vtest"><code>curl -sL "https://vendor.example/security/rss.xml"   | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | sort -u | head</code></pre>
+      <div class="codehead"><span>Feed Registry · vendor PSIRT section</span><button type="button" data-copy="vrow">Copy</button></div>
+<pre id="vrow"><code>{ id: 'vmware-advisories', name: 'VMware Advisories',
+  kind: 'rss', category: 'vendor-advisory',
+  url: 'https://vendor.example/security/rss.xml', enabled: true },</code></pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="kaynaklar"><div class="wrap">
+  <h2>Where CVE data comes from</h2>
+  <h3>Built-in APIs</h3>
+  <p>Each service has its own HTTP node. <code>Feed Registry</code> lists the APIs for reference. Change their settings in the HTTP nodes.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Source</th><th>Node</th><th>What it provides</th><th>Settings</th></tr></thead>
+    <tbody id="apis"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">RSS feed categories</h3>
+  <p>Set <code>id</code>, <code>name</code>, <code>kind</code>, <code>category</code>, <code>url</code> and <code>enabled</code> for every feed. Use <code>rss</code> for <code>kind</code>. CS541 skips feeds with an unrecognized category.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Category</th><th>Branch</th><th>Effect on the report</th></tr></thead>
+    <tbody id="cats"></tbody>
+  </table></div>
+  <h3 style="margin-top:40px">Other RSS feeds</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Feed</th><th>Category</th><th>Status</th></tr></thead>
+    <tbody id="others"></tbody>
+  </table></div>
+  <p class="note">Check the terms of use and make sure the feed includes CVE IDs in its titles or descriptions.</p>
+</div></section>
+
+<section class="band dark" id="cs541"><div class="wrap two">
+  <div>
+    <h2>Looking into a single CVE?</h2>
+    <p>Paste a CVE ID into n8n chat to get an explanation without waiting for the next report. CS541 checks NVD, CISA KEV, EPSS and potential GitHub proofs of concept. Chat replies stay in the conversation. Webhook requests return JSON and also send a separate email.</p>
+    <p class="note" style="color:#a3adb5">Set up Header Auth before using the webhook.</p>
+  </div>
+  <div>
+    <div class="codehead"><span>Webhook request</span><button type="button" data-copy="curl">Copy</button></div>
+<pre id="curl"><code>curl -H "X-API-Key: $WEBHOOK_SECRET" \
+  "https://n8n.example.com/webhook/cs541?cve=CVE-2024-3400"</code></pre>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <span>MIT License © 2026 CS541 Vuln Intel Suite</span>
+  <a href="https://ceyhuncamli.medium.com">ceyhuncamli.medium.com</a>
+  <span>GitHub results are unverified. Review candidate code only in an isolated environment.</span>
+</div></footer>
+
+<script>
+{
+  const tabs = document.querySelectorAll('.languages a');
+  function syncSection() {
+    const sections = Array.from(document.querySelectorAll('section[id]'));
+    const top = document.querySelector('nav').offsetHeight + 35;
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    const section = atEnd ? sections.at(-1) : sections.filter(el => el.getBoundingClientRect().top <= top).pop();
+    const anchor = section ? '#' + section.id : '';
+    for (const link of tabs) link.hash = anchor;
+  }
+  window.addEventListener('scroll', syncSection, {passive:true});
+  window.addEventListener('pageshow', syncSection);
+  window.addEventListener('hashchange', syncSection);
+
+  // Resolve project links for GitHub Pages.
+  const account = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  const project = location.pathname.split('/')[1];
+  if (account && /^[\w.-]+$/.test(project) && !/^(?:index\.html?|\.+)$/i.test(project)) {
+    const base = 'https://github.com/' + account[1] + '/' + project;
+    const repo = document.getElementById('repo');
+    repo.href = base;
+    repo.textContent = "View on GitHub";
+    const zip = document.getElementById('archive');
+    zip.href = base + '/archive/HEAD.zip';
+    zip.textContent = 'Download ZIP';
+    zip.removeAttribute('download');
+    for (const a of document.querySelectorAll('a[data-guide]')) {
+      a.href = base + '/blob/HEAD/docs/' + a.getAttribute('href');
+    }
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const srcs = ['NVD API 2.0','CISA KEV','FIRST EPSS','OSV','GitHub Advisories','GitHub PoC search','VulnCheck KEV','Exploit-DB','ZDI','Cloudflare Zero Wire','CIRCL','cve.now','Microsoft MSRC','Cisco PSIRT','Fortinet PSIRT','Palo Alto PSIRT','Ubuntu','Jenkins','Tenable'];
+  document.getElementById('srcs').innerHTML = srcs.map(s => `<li>${esc(s)}</li>`).join('');
+
+  const steps = [
+    ["Import the workflow", "In n8n, select Import from File and open workflow/cs541-vuln-intel-suite.json."],
+    ["Connect your accounts", "Set up Anthropic and SMTP first. The setup guide covers the optional services."],
+    ["Choose test recipients", "Set the email addresses and Telegram chat ID in Report Settings. Set separate addresses in Email - CVE Brief for webhook requests."],
+    ["Add your products", "Replace the nine examples in Inventory Registry with your products. One is enough for a first test."],
+    ["Run a test", "Use Manual Trigger to check the past 36 hours. If there’s a match, make sure the report reaches the right inbox."],
+    ["Turn on hourly checks", "Review the results and activate the workflow when you’re ready."],
+  ];
+  document.getElementById('steps').innerHTML = steps.map(([t,d]) => `<li><h3>${esc(t)}</h3><p>${esc(d)}</p></li>`).join('');
+
+  const cfg = [
+    ["Report Settings", "emailFrom", "vuln-intel@example.com", "A sender address allowed by your SMTP account"],
+    ["Report Settings", "emailTo", "soc-team@example.com", "Recipients, separated by commas"],
+    ["Report Settings", "telegramChatId", "REPLACE_WITH_TELEGRAM_CHAT_ID", "Your Telegram chat ID. Group IDs start with -100."],
+    ["Report Settings", "socEnv", "Sample Splunk indexes", "Your index and sourcetype names for SPL and Sigma"],
+    ["Inventory Registry", "INVENTORY", "9 sample products", "Your product list"],
+    ["Email - CVE Brief", "From / To", "cs541@example.com / soc-team@example.com", "Sender and recipient for single CVE requests"],
+    ["Cache Appendix (Bulten)", "Data table", "Empty, disabled", "Import data/appendix_cache.csv, select the table and enable the node."],
+    ["Teams - Critical Alert", "Team / Channel ID", "REPLACE_WITH_…", "Enter both IDs before enabling the node."],
+  ];
+  document.getElementById('cfg').innerHTML = cfg.map(r => `<tr>${r.map((c,i) => `<td>${i===2 ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
+
+  const rows = (id, data, codeCols = []) => {
+    document.getElementById(id).innerHTML = data.map(r => `<tr>${r.map((c, i) => `<td>${codeCols.includes(i) ? `<code>${esc(c)}</code>` : esc(c)}</td>`).join('')}</tr>`).join('');
+  };
+  rows('where', [
+    ["Products", "Inventory Registry", "const INVENTORY = [ … ]"],
+    ["Vendor security advisories", "Feed Registry", "const FEEDS = [ … ], vendor PSIRT section"],
+    ["Exploit, threat intelligence and scanner feeds", "Feed Registry", "const FEEDS = [ … ]"],
+    ["NVD, KEV, EPSS, OSV, GitHub, VulnCheck", "Individual HTTP nodes", "Node parameters"],
+    ["Recipients and SIEM field names", "Report Settings", "const SETTINGS = { … }"],
+  ], [1, 2]);
+  rows('fields', [
+    ["product", "Yes", "String", "Display name in the report"],
+    ["cpe", "Yes", "[\"vendor:product\", …]", "Product identifiers from NVD"],
+    ["keywords", "No", "[\"term\", …]", "Used when a CVE has no CPE data. Marked unverified and capped at HIGH."],
+    ["internetFacing", "Yes", "true / false", "An exposed product with a CPE match and CVSS ≥ 9 qualifies for CRITICAL."],
+    ["owner", "Yes", "String", "Team responsible for the product"],
+    ["criticality", "Yes", "low / medium / high / critical", "Critical products exposed to the internet rank at least HIGH."],
+    ["dataClassification", "Yes", "Restricted / Confidential / Internal / Public", "Shows the sensitivity of the data the product handles."],
+  ], [0]);
+  const INV = [
+    ['Fortinet FortiGate', ['fortinet:fortios'], true, 'Network', 'critical', 'Confidential'],
+    ['Palo Alto PAN-OS', ['paloaltonetworks:pan-os'], true, 'Network', 'critical', 'Confidential'],
+    ['Ivanti Connect Secure', ['ivanti:connect_secure', 'pulsesecure:pulse_connect_secure'], true, 'Network', 'critical', 'Confidential'],
+    ['Citrix NetScaler ADC', ['citrix:netscaler_application_delivery_controller'], true, 'Network', 'critical', 'Confidential'],
+    ['Microsoft Exchange Server', ['microsoft:exchange_server'], true, 'SysOps', 'critical', 'Restricted'],
+    ['Nginx', ['f5:nginx', 'nginx:nginx'], true, 'Web', 'high', 'Internal'],
+    ['Apache Tomcat', ['apache:tomcat'], false, 'Web', 'high', 'Internal'],
+    ['VMware vCenter', ['vmware:vcenter_server'], false, 'SysOps', 'critical', 'Confidential'],
+    ['VMware ESXi', ['vmware:esxi'], false, 'SysOps', 'critical', 'Confidential'],
+    ['Windows Server 2022', ['microsoft:windows_server_2022'], false, 'SysOps', 'high', 'Internal'],
+    ['Red Hat Enterprise Linux', ['redhat:enterprise_linux'], false, 'SysOps', 'high', 'Internal'],
+    ['Ubuntu', ['canonical:ubuntu_linux'], false, 'SysOps', 'high', 'Internal'],
+    ['PostgreSQL', ['postgresql:postgresql'], false, 'DBA', 'high', 'Restricted'],
+    ['Jenkins', ['jenkins:jenkins'], false, 'DevOps', 'high', 'Confidential'],
+    ['GitLab', ['gitlab:gitlab'], false, 'DevOps', 'critical', 'Confidential'],
+    ['Confluence', ['atlassian:confluence_data_center', 'atlassian:confluence_server'], false, 'SysOps', 'medium', 'Internal'],
+    ['Splunk Enterprise', ['splunk:splunk'], false, 'SecOps', 'critical', 'Confidential'],
+    ['IBM z/OS', ['ibm:z\\/os'], false, 'Mainframe', 'critical', 'Restricted'],
+    ['n8n', ['n8n:n8n'], false, 'SecOps', 'high', 'Confidential', ['n8n workflow']]
+  ];
+  document.getElementById('invrows').innerHTML = INV.map(([p, c, f, o, k, d]) =>
+    `<tr><td>${esc(p)}</td><td>${c.map(x => `<code>${esc(x)}</code>`).join(' ')}</td><td>${f}</td><td>${esc(o)}</td><td>${esc(k)}</td><td>${esc(d)}</td></tr>`).join('');
+  const q = a => a.map(x => `"${x}"`).join(',');
+  document.querySelector('#invjs code').textContent = 'const INVENTORY = [\n' + INV.map(([p, c, f, o, k, d, kw]) =>
+    `  { product: "${p}", cpe: [${q(c)}],${kw ? ` keywords: [${q(kw)}],` : ''} internetFacing: ${f}, owner: "${o}", criticality: "${k}", dataClassification: "${d}" }`).join(',\n') + '\n];';
+  rows('vendors', [
+    ["Microsoft", "microsoft", "microsoft-security-update-guide", "https://api.msrc.microsoft.com/update-guide/rss", "Enabled"],
+    ["Cisco", "cisco", "cisco-security-advisories", "https://sec.cloudapps.cisco.com/security/center/psirtrss10/CiscoSecurityAdvisory.xml", "Enabled"],
+    ["Fortinet", "fortinet", "fortinet-psirt-advisories", "https://filestore.fortinet.com/fortiguard/rss/ir.xml", "Enabled"],
+    ["Palo Alto Networks", "paloaltonetworks", "paloalto-security-advisories", "https://security.paloaltonetworks.com/rss.xml", "Enabled"],
+    ["Canonical (Ubuntu)", "canonical", "ubuntu-security-notices", "https://ubuntu.com/security/notices/rss.xml", "Enabled"],
+    ["Jenkins", "jenkins", "jenkins-security-advisories", "https://www.jenkins.io/security/advisories/rss.xml", "Enabled"],
+    ["Oracle", "oracle", "oracle-security-alerts", "https://www.oracle.com/a/ocom/docs/corporate/rss-security-alerts.xml", "Disabled (404)"],
+    ["Adobe", "adobe", "adobe-security-bulletins", "https://helpx.adobe.com/security/security-bulletin.xml", "Disabled (empty response)"],
+  ], [1, 2, 3]);
+  document.getElementById('vsteps').innerHTML = [
+    "List the vendor names at the start of your CPE identifiers, such as fortinet, vmware and citrix.",
+    "Find an RSS or Atom feed on each vendor’s security advisory page.",
+    "Check that the feed returns XML and the entries include CVE IDs.",
+    "Add the feed to the vendor PSIRT section in Feed Registry with the category vendor-advisory.",
+    "Run Manual Trigger and check the source status section of the report for errors.",
+  ].map(t => `<li>${esc(t)}</li>`).join('');
+  rows('apis', [
+    ["NVD CVE API 2.0", "NVD Window → NVD API Pull", "CVEs, CVSS, CWE, CPE and version ranges", "apiKey header and lookback period in NVD Window"],
+    ["CISA KEV", "CISA KEV Catalog", "Evidence of exploitation", "—"],
+    ["FIRST EPSS", "EPSS Lookup", "Estimated likelihood of exploitation", "—"],
+    ["OSV.dev", "OSV Lookup", "Affected open source packages", "—"],
+    ["GitHub Advisories", "GitHub Advisories Lookup", "Package advisories", "Authorization header with a GitHub token"],
+    ["GitHub repository search", "GitHub PoC Repo Search", "Unverified proof-of-concept candidates", "Same as above"],
+    ["VulnCheck", "VulnCheck Enrichment", "KEV and XDB records", "Header Auth. The workflow can continue without this source."],
+  ], [1]);
+  rows('cats', [
+    ["public-exploit", "Exploit", "Public exploit code can raise priority to HIGH or, with a CPE match and EPSS ≥ 70%, CRITICAL. The feed can surface CVEs outside the NVD window."],
+    ["zero-day-advisory", "Exploit", "ZDI disclosure. Tracked separately from evidence of exploitation."],
+    ["threat-intel", "Exploit", "Coverage of a CVE. A news item alone does not confirm exploitation."],
+    ["vendor-advisory", "Vendor", "Vendor patch or advisory"],
+    ["linux-security", "Vendor", "Linux distribution advisory"],
+    ["devsecops-security", "Vendor", "CI/CD advisory"],
+    ["scanner-intelligence", "Scanner", "Scanner plugin availability"],
+    ["scanner-plugin", "Scanner", "Scanner plugin availability"],
+  ], [0]);
+  rows('others', [
+    ["Exploit-DB", "public-exploit", "Enabled"],
+    ["ZDI Published / Upcoming", "zero-day-advisory", "Enabled"],
+    ["Packet Storm Exploits", "public-exploit", "Disabled (access blocked)"],
+    ["Cloudflare Zero Wire", "threat-intel", "Enabled"],
+    ["CIRCL Sightings", "threat-intel", "Enabled"],
+    ["cve.now", "threat-intel", "Enabled (CC BY-NC 4.0)"],
+    ["Tenable Advisories", "scanner-intelligence", "Enabled"],
+    ["Tenable New / Updated Plugins", "scanner-plugin", "Enabled"],
+  ], [1]);
+
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).innerText); b.textContent = 'Copied'; }
+      catch (e) { b.textContent = 'Copy failed'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>

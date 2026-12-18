@@ -1,5 +1,7 @@
 # CS541 için ürün ve kaynak ekleme
 
+**Türkçe** · [English](INVENTORY.en.md)
+
 Bir ürün eklemek için önce NVD’deki adını bulun. Ardından o ürünü hangi ekibin yönettiğini ve internete açık olup olmadığını belirtin. Bu kılavuzda FortiGate örneğiyle başlayıp üretici bültenlerine geçeceğiz. [Kurulum kılavuzuna dönün](HOWTO.md).
 
 ---

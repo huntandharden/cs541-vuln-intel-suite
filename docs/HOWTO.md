@@ -1,5 +1,7 @@
 # CS541 kurulumu ve günlük kullanım
 
+**Türkçe** · [English](HOWTO.en.md)
+
 Önce bir test adresine örnek rapor gönderin. Ürün eşleşmelerini ve alıcıları kontrol ettikten sonra saatlik takibi açın. Projeyi ilk kez görüyorsanız [README](../README.md) ile başlayabilirsiniz.
 
 ## İçindekiler

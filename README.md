@@ -1,5 +1,7 @@
 # CS541 Vuln Intel Suite
 
+**Türkçe** · [English](README.en.md)
+
 **Önce hangi açığı kapatalım?**
 
 CS541, [n8n](https://n8n.io) üzerinde çalışan bir güvenlik açığı takip aracıdır. Kullandığınız ürünlerle ilgili güvenlik açıklarını her saat kontrol eder. Yeni bir açık bulduğunda önce hangi ürüne bakmanız gerektiğini ve nedenini Türkçe bir e-postayla açıklar. Kısa özeti Telegram’dan da alabilirsiniz.
@@ -57,10 +59,6 @@ curl -H "X-API-Key: $WEBHOOK_SECRET" \
 ```
 
 
-
-## English summary
-
-CS541 checks new and updated CVEs against your product inventory every hour. It highlights which findings deserve attention first and explains why in a Turkish email report. You can also receive a Telegram summary or ask about a single CVE in n8n. Check the installed version before deciding whether a finding applies.
 
 ## Lisans
 
