@@ -2,7 +2,10 @@
 
 [Türkçe](README.md) · **English**
 
-**Which vulnerability should we fix first?**
+<p><a href="https://huntandharden.github.io/cs541-vuln-intel-suite/index.en.html"><picture>
+  <source media="(max-width: 640px)" srcset="docs/images/cs541-square-en.png">
+  <img src="docs/images/cs541-wide-en.png" width="100%" alt="CS541 Vuln Intel Suite. Which vulnerability should we fix first? Sample report with 412 CVEs, 5 matches and 1 critical finding.">
+</picture></a></p>
 
 CS541 is an [n8n](https://n8n.io) workflow that checks new and updated CVEs against the products you use. When it finds a match, it tells you which product to check first and why. You can read the full report by email or get the highlights on Telegram.
 

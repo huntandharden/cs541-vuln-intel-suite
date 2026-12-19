@@ -8,6 +8,21 @@
 <link rel="alternate" hreflang="tr" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
 <link rel="alternate" hreflang="en" href="https://huntandharden.github.io/cs541-vuln-intel-suite/index.en.html">
 <link rel="alternate" hreflang="x-default" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://huntandharden.github.io/cs541-vuln-intel-suite/index.en.html">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="CS541 Vuln Intel Suite · Which vulnerability should we fix first?">
+<meta property="og:description" content="Check new CVEs against your inventory, understand which ones matter and decide what to patch first. Explore CS541 for n8n.">
+<meta property="og:image" content="https://huntandharden.github.io/cs541-vuln-intel-suite/images/cs541-wide-en.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1672">
+<meta property="og:image:height" content="941">
+<meta property="og:image:alt" content="CS541 Vuln Intel Suite. Which vulnerability should we fix first? Sample report with 412 CVEs, 5 matches and 1 critical finding.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CS541 Vuln Intel Suite · Which vulnerability should we fix first?">
+<meta name="twitter:description" content="Check new CVEs against your inventory, understand which ones matter and decide what to patch first. Explore CS541 for n8n.">
+<meta name="twitter:image" content="https://huntandharden.github.io/cs541-vuln-intel-suite/images/cs541-wide-en.png">
+<meta name="twitter:image:alt" content="CS541 Vuln Intel Suite. Which vulnerability should we fix first? Sample report with 412 CVEs, 5 matches and 1 critical finding.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c1c8,#343b42);--red:#e8251a;--code:light-dark(#0b0c0d,#0e1012);--codeink:#e9edf0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -30,7 +45,20 @@ nav .wrap{display:flex;gap:20px;align-items:center;padding:12px max(5vw,16px);ov
 nav b{font-family:"Inter Tight",sans-serif;font-weight:700;margin-right:auto;flex:none}
 nav a{text-decoration:none;color:var(--mute);font-size:15px;flex:none;padding:10px 0}
 nav a:hover,nav a:focus-visible{color:var(--ink)}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.intro{padding-block:clamp(16px,2.5vw,36px) clamp(28px,4vw,52px)}
+.intro .wrap{max-width:1024px}
+.intro h1{margin:0;line-height:0}
+.intro picture,.intro img{display:block;width:100%;height:auto}
+.intro img{border-radius:12px}
+.intro-copy{display:flex;align-items:center;gap:28px;margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}
+.intro-copy p{flex:1;margin:0;font-size:17px}
+.intro-copy .btns{flex:none;margin-top:0}
+.example{display:grid;grid-template-columns:1.16fr 1fr;gap:clamp(26px,4vw,60px);align-items:center}
+.example .flow{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1140px){.intro-copy{display:block}.intro-copy p{max-width:none}.intro-copy .btns{margin-top:18px}}
+@media(max-width:1050px){.example{grid-template-columns:1fr}.example .shot{max-width:660px;margin:auto}}
+@media(max-width:640px){.intro-copy{margin-top:16px;padding-top:16px}.example .flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.intro-copy .btns{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}.intro-copy .btn{padding:6px;justify-content:center;text-align:center;font-size:15px}.intro-copy .btn.p{grid-column:1/-1}}
 .lead{font-size:18px;color:var(--mute)}
 .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:6px;font-weight:600;text-decoration:none;border:2px solid var(--ink)}
@@ -83,7 +111,7 @@ button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radi
 .facts span{font-size:15px;color:#c9d0d6}
 footer{border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font-size:15px;color:var(--mute)}
-@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 nav .wrap{gap:18px;overflow:visible}
@@ -123,9 +151,12 @@ nav .sections a{padding:8px 0 11px}
   <div class="languages" role="group" aria-label="Language"><a lang="tr" hreflang="tr" href="index.html">Türkçe</a><a lang="en" hreflang="en" href="index.en.html" aria-current="page">English</a></div>
 </div></nav>
 
-<header class="band"><div class="wrap hero">
-  <div>
-    <h1>Which vulnerability should we fix first?</h1>
+<header class="band intro"><div class="wrap">
+  <h1><picture>
+  <source media="(max-width: 640px)" srcset="images/cs541-square-en.png" width="1254" height="1254">
+  <img src="images/cs541-wide-en.png" width="1672" height="941" alt="CS541 Vuln Intel Suite. Which vulnerability should we fix first? Sample report with 412 CVEs, 5 matches and 1 critical finding.">
+</picture></h1>
+  <div class="intro-copy">
     <p class="lead">CS541 checks new and updated CVEs against your product inventory every hour. When it finds a match, it explains what to check first and why. Get the full report by email and a quick summary on Telegram.</p>
     <div class="btns">
       <a class="btn p" id="repo" href="../README.en.md">About CS541</a>
@@ -133,13 +164,11 @@ nav .sections a{padding:8px 0 11px}
       <a class="btn" id="archive" href="../workflow/cs541-vuln-intel-suite.json" download>Download workflow</a>
     </div>
   </div>
-  <figure class="shot">
-    <a href="ornek/report.en.html"><img src="images/report-summary.en.png" alt="English sample report with five inventory matches"></a>
-    <figcaption>Five matches out of 412 CVEs. <a href="ornek/report.en.html">Read the sample report</a></figcaption>
-  </figure>
 </div></header>
 
 <section class="band panel" id="nasil"><div class="wrap">
+  <div class="example">
+  <div>
   <h2>Why is FortiGate first?</h2>
   <p>Of the 412 CVEs in the sample report, only five match products in the inventory. FortiGate comes first because it faces the internet and the vulnerability appears in CISA’s Known Exploited Vulnerabilities catalog. CS541 matches products. It can’t see which version you have installed. Compare your version with the affected range in the report before you act.</p>
   <div class="flow">
@@ -149,6 +178,12 @@ nav .sections a{padding:8px 0 11px}
     <div><b>Priority</b><span>CS541 weighs exploitation evidence, business impact and exposure.</span></div>
     <div><b>Analysis</b><span>A language model explains each finding and suggests what to check.</span></div>
     <div><b>Delivery</b><span>New matches or core data source errors trigger a report.</span></div>
+  </div>
+  </div>
+  <figure class="shot">
+    <a href="ornek/report.en.html"><img src="images/report-summary.en.png" alt="English sample report with five inventory matches"></a>
+    <figcaption>Five matches out of 412 CVEs. <a href="ornek/report.en.html">Read the sample report</a></figcaption>
+  </figure>
   </div>
   <img class="wide" src="images/architecture.en.svg" alt="From CVE collection and inventory matching to a prioritized report or a single CVE lookup" width="1240" height="630">
 </div></section>

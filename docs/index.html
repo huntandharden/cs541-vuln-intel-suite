@@ -8,6 +8,21 @@
 <link rel="alternate" hreflang="tr" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
 <link rel="alternate" hreflang="en" href="https://huntandharden.github.io/cs541-vuln-intel-suite/index.en.html">
 <link rel="alternate" hreflang="x-default" href="https://huntandharden.github.io/cs541-vuln-intel-suite/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://huntandharden.github.io/cs541-vuln-intel-suite/">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="CS541 Vuln Intel Suite · Önce hangi açığı kapatalım?">
+<meta property="og:description" content="CS541, yeni güvenlik açıklarını envanterinizdeki ürünlerle eşleştirir ve hangilerine öncelik vermeniz gerektiğini Türkçe bir raporda açıklar.">
+<meta property="og:image" content="https://huntandharden.github.io/cs541-vuln-intel-suite/images/cs541-wide-tr.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1672">
+<meta property="og:image:height" content="941">
+<meta property="og:image:alt" content="CS541 Vuln Intel Suite. Önce hangi açığı kapatalım? Örnek raporda 412 CVE, 5 eşleşme ve 1 kritik bulgu.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CS541 Vuln Intel Suite · Önce hangi açığı kapatalım?">
+<meta name="twitter:description" content="CS541, yeni güvenlik açıklarını envanterinizdeki ürünlerle eşleştirir ve hangilerine öncelik vermeniz gerektiğini Türkçe bir raporda açıklar.">
+<meta name="twitter:image" content="https://huntandharden.github.io/cs541-vuln-intel-suite/images/cs541-wide-tr.png">
+<meta name="twitter:image:alt" content="CS541 Vuln Intel Suite. Önce hangi açığı kapatalım? Örnek raporda 412 CVE, 5 eşleşme ve 1 kritik bulgu.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c1c8,#343b42);--red:#e8251a;--code:light-dark(#0b0c0d,#0e1012);--codeink:#e9edf0}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -30,7 +45,20 @@ nav .wrap{display:flex;gap:20px;align-items:center;padding:12px max(5vw,16px);ov
 nav b{font-family:"Inter Tight",sans-serif;font-weight:700;margin-right:auto;flex:none}
 nav a{text-decoration:none;color:var(--mute);font-size:15px;flex:none;padding:10px 0}
 nav a:hover,nav a:focus-visible{color:var(--ink)}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.intro{padding-block:clamp(16px,2.5vw,36px) clamp(28px,4vw,52px)}
+.intro .wrap{max-width:1024px}
+.intro h1{margin:0;line-height:0}
+.intro picture,.intro img{display:block;width:100%;height:auto}
+.intro img{border-radius:12px}
+.intro-copy{display:flex;align-items:center;gap:28px;margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}
+.intro-copy p{flex:1;margin:0;font-size:17px}
+.intro-copy .btns{flex:none;margin-top:0}
+.example{display:grid;grid-template-columns:1.16fr 1fr;gap:clamp(26px,4vw,60px);align-items:center}
+.example .flow{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1140px){.intro-copy{display:block}.intro-copy p{max-width:none}.intro-copy .btns{margin-top:18px}}
+@media(max-width:1050px){.example{grid-template-columns:1fr}.example .shot{max-width:660px;margin:auto}}
+@media(max-width:640px){.intro-copy{margin-top:16px;padding-top:16px}.example .flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.intro-copy .btns{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}.intro-copy .btn{padding:6px;justify-content:center;text-align:center;font-size:15px}.intro-copy .btn.p{grid-column:1/-1}}
 .lead{font-size:18px;color:var(--mute)}
 .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:6px;font-weight:600;text-decoration:none;border:2px solid var(--ink)}
@@ -83,7 +111,7 @@ button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radi
 .facts span{font-size:15px;color:#c9d0d6}
 footer{border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font-size:15px;color:var(--mute)}
-@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 nav .wrap{gap:18px;overflow:visible}
@@ -123,9 +151,12 @@ nav .sections a{padding:8px 0 11px}
   <div class="languages" role="group" aria-label="Dil"><a lang="tr" hreflang="tr" href="index.html" aria-current="page">Türkçe</a><a lang="en" hreflang="en" href="index.en.html">English</a></div>
 </div></nav>
 
-<header class="band"><div class="wrap hero">
-  <div>
-    <h1>Önce hangi açığı kapatalım?</h1>
+<header class="band intro"><div class="wrap">
+  <h1><picture>
+  <source media="(max-width: 640px)" srcset="images/cs541-square-tr.png" width="1254" height="1254">
+  <img src="images/cs541-wide-tr.png" width="1672" height="941" alt="CS541 Vuln Intel Suite. Önce hangi açığı kapatalım? Örnek raporda 412 CVE, 5 eşleşme ve 1 kritik bulgu.">
+</picture></h1>
+  <div class="intro-copy">
     <p class="lead">CS541, n8n üzerinde çalışır ve kullandığınız ürünlerle ilgili güvenlik açıklarını her saat kontrol eder. Yeni bir açık bulduğunda önce hangi ürüne bakmanız gerektiğini ve nedenini Türkçe bir e-postayla açıklar. Kısa özeti Telegram’dan da alabilirsiniz.</p>
     <div class="btns">
       <a class="btn p" id="repo" href="../README.md">Proje hakkında</a>
@@ -133,13 +164,11 @@ nav .sections a{padding:8px 0 11px}
       <a class="btn" id="archive" href="../workflow/cs541-vuln-intel-suite.json" download>İş akışını indir</a>
     </div>
   </div>
-  <figure class="shot">
-    <a href="ornek/ornek-rapor.html"><img src="images/ornek-rapor-ozet.png" alt="Örnek e-posta raporu: temel metrikler, kritiklik durumu, yönetici özeti ve bulgu tablosu" width="900" height="980"></a>
-    <figcaption>Örnek verilerle hazırlanan raporda 412 kayıttan 5’i envanterle eşleşti. <a href="ornek/ornek-rapor.html">Raporu inceleyin</a></figcaption>
-  </figure>
 </div></header>
 
 <section class="band panel" id="nasil"><div class="wrap">
+  <div class="example">
+  <div>
   <h2>FortiGate neden ilk sırada?</h2>
   <p>Örnek raporda son 36 saatte yayımlanan veya güncellenen 412 kayıttan yalnızca 5’i envanterdeki ürünlerle eşleşiyor. Listenin başında FortiGate var. Cihaz internete açık ve CISA bu açığın saldırılarda kullanıldığını doğrulamış. CS541 hangi ürünün etkilendiğini gösterir ama cihazınızda hangi sürümün kurulu olduğunu bilemez. Önce kurulu sürümünüzü rapordaki sürüm aralığıyla karşılaştırın.</p>
   <div class="flow">
@@ -149,6 +178,12 @@ nav .sections a{padding:8px 0 11px}
     <div><b>Öncelik</b><span>Açığın saldırılarda kullanılıp kullanılmadığına ve ürünün internete açık olup olmadığına bakar.</span></div>
     <div><b>Analiz</b><span>Yapay zekâ bulguları Türkçe açıklar ve incelemeye nereden başlayabileceğinizi önerir.</span></div>
     <div><b>Bildirim</b><span>Yeni bir bulgu veya ana kaynaklarda hata varsa raporu gönderir.</span></div>
+  </div>
+  </div>
+  <figure class="shot">
+    <a href="ornek/ornek-rapor.html"><img src="images/ornek-rapor-ozet.png" alt="Örnek e-posta raporu: temel metrikler, kritiklik durumu, yönetici özeti ve bulgu tablosu" width="900" height="980"></a>
+    <figcaption>Örnek verilerle hazırlanan raporda 412 kayıttan 5’i envanterle eşleşti. <a href="ornek/ornek-rapor.html">Raporu inceleyin</a></figcaption>
+  </figure>
   </div>
   <img class="wide" src="images/mimari.png" alt="Mimari diyagram: tetikleyici, ayarlar, toplama, envanter eşleşmesi, zenginleştirme, öncelik, gönderim kuralı, LLM analizi, rapor ve çıkışlar; altta CS541 akışı" width="1240" height="630">
 </div></section>

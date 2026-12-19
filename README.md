@@ -2,7 +2,10 @@
 
 **Türkçe** · [English](README.en.md)
 
-**Önce hangi açığı kapatalım?**
+<p><a href="https://huntandharden.github.io/cs541-vuln-intel-suite/"><picture>
+  <source media="(max-width: 640px)" srcset="docs/images/cs541-square-tr.png">
+  <img src="docs/images/cs541-wide-tr.png" width="100%" alt="CS541 Vuln Intel Suite. Önce hangi açığı kapatalım? Örnek raporda 412 CVE, 5 eşleşme ve 1 kritik bulgu.">
+</picture></a></p>
 
 CS541, [n8n](https://n8n.io) üzerinde çalışan bir güvenlik açığı takip aracıdır. Kullandığınız ürünlerle ilgili güvenlik açıklarını her saat kontrol eder. Yeni bir açık bulduğunda önce hangi ürüne bakmanız gerektiğini ve nedenini Türkçe bir e-postayla açıklar. Kısa özeti Telegram’dan da alabilirsiniz.
 
